@@ -1,0 +1,8 @@
+{
+  "name": "wtk-finalboss",
+  "private": true,
+  "scripts": {
+    "build": "npm run build --prefix client && npm run build --prefix server",
+    "start": "npm run start --prefix server"
+  }
+}
