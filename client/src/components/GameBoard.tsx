@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useRef } from 'react';
 import type { Room, Card } from '../../../shared/types';
 import { deck } from '../../../shared/deck';
+import type { Mark } from './DetectiveNotebook'; // Importamos el tipo Mark
 import { DetectiveNotebook } from './DetectiveNotebook';
 import type { ActionLog } from '../App';
 
@@ -23,7 +24,7 @@ interface GameBoardProps {
   onReturnToLobby: () => void;
   accusationFeedback: { message: string; victorious: boolean } | null;
   setAccusationFeedback: (feedback: { message: string; victorious: boolean } | null) => void;
-  actionLogs: ActionLog[]; // Recibimos el historial
+  actionLogs: ActionLog[];
 }
 
 export const GameBoard: React.FC<GameBoardProps> = ({
@@ -48,9 +49,11 @@ export const GameBoard: React.FC<GameBoardProps> = ({
 }) => {
 
   const [isNotebookOpen, setIsNotebookOpen] = useState(true);
+  // NUEVO ESTADO: Aquí guardamos las marcas de la libreta para poder filtrarlas en el modal
+  const [notebookMarks, setNotebookMarks] = useState<Record<string, Mark>>({});
+  
   const logsEndRef = useRef<HTMLDivElement>(null);
 
-  // Auto-scroll para el historial cuando llega un mensaje nuevo
   useEffect(() => {
     logsEndRef.current?.scrollIntoView({ behavior: 'smooth' });
   }, [actionLogs]);
@@ -74,7 +77,6 @@ export const GameBoard: React.FC<GameBoardProps> = ({
       
       <div className="flex flex-wrap gap-8 items-start">
         
-        {/* Columna Izquierda */}
         <div className="flex-1 min-w-[300px]">
           
           <div className={`p-5 mb-6 rounded-xl border-l-8 shadow-sm ${isMyTurn ? '!bg-white !border-black' : '!bg-gray-200 !border-gray-600'}`}>
@@ -126,7 +128,6 @@ export const GameBoard: React.FC<GameBoardProps> = ({
             )}
           </div>
 
-          {/* Tus Cartas */}
           <div className="mt-8">
             <h4 className="text-lg font-bold text-gray-300 mb-3">Tu mano:</h4>
             <div className="flex gap-3 flex-wrap">
@@ -147,7 +148,6 @@ export const GameBoard: React.FC<GameBoardProps> = ({
             </div>
           </div>
 
-          {/* NUEVO: Historial de Investigación */}
           <div className="mt-10 mb-8">
             <h4 className="text-lg font-bold text-gray-300 mb-3 flex items-center gap-2">
               📜 Historial de Investigación
@@ -177,7 +177,6 @@ export const GameBoard: React.FC<GameBoardProps> = ({
 
         </div>
 
-        {/* Columna Derecha: Libreta */}
         <div className="w-full max-w-[320px] flex-none">
           <button 
             onClick={() => setIsNotebookOpen(!isNotebookOpen)}
@@ -188,12 +187,15 @@ export const GameBoard: React.FC<GameBoardProps> = ({
           </button>
           
           <div className={`${isNotebookOpen ? 'block' : 'hidden'}`}>
-            <DetectiveNotebook />
+            <DetectiveNotebook 
+              myCards={myCards} 
+              marks={notebookMarks} 
+              setMarks={setNotebookMarks} 
+            />
           </div>
         </div>
       </div>
 
-      {/* Modales (Ganador, Feedback y Acusación) se mantienen igual */}
       {showWinnerModal && winnerName && (
         <div className="fixed inset-0 bg-black/80 flex justify-center items-center z-[2000] p-4">
           <div className="bg-white p-8 rounded-2xl max-w-md w-full text-center shadow-2xl">
@@ -250,7 +252,8 @@ export const GameBoard: React.FC<GameBoardProps> = ({
               <select aria-label="Elegir sospechoso" value={selection.suspect} onChange={(e) => setSelection({ ...selection, suspect: e.target.value })} className="p-2 border border-blue-300 bg-blue-50 rounded focus:ring-2 focus:ring-blue-500 outline-none text-black">
                 <option value="">Selecciona Sospechoso</option>
                 {deck
-                  .filter((card: Card) => card.type === 'suspect' && !myCards.some(myCard => myCard.name === card.name))
+                  // NUEVO: Agregamos notebookMarks[card.name] !== 'cross' al filtro
+                  .filter((card: Card) => card.type === 'suspect' && !myCards.some(myCard => myCard.name === card.name) && notebookMarks[card.name] !== 'cross')
                   .map((card: Card) => (
                     <option key={card.name} value={card.name}>{card.name}</option>
                 ))}
@@ -262,7 +265,8 @@ export const GameBoard: React.FC<GameBoardProps> = ({
               <select aria-label="Elegir arma" value={selection.weapon} onChange={(e) => setSelection({ ...selection, weapon: e.target.value })} className="p-2 border border-red-300 bg-red-50 rounded focus:ring-2 focus:ring-red-500 outline-none text-black">
                 <option value="">Selecciona Arma</option>
                 {deck
-                  .filter((card: Card) => card.type === 'weapon' && !myCards.some(myCard => myCard.name === card.name))
+                  // NUEVO: Agregamos notebookMarks[card.name] !== 'cross' al filtro
+                  .filter((card: Card) => card.type === 'weapon' && !myCards.some(myCard => myCard.name === card.name) && notebookMarks[card.name] !== 'cross')
                   .map((card: Card) => (
                     <option key={card.name} value={card.name}>{card.name}</option>
                 ))}
@@ -274,7 +278,8 @@ export const GameBoard: React.FC<GameBoardProps> = ({
               <select aria-label="Elegir lugar" value={selection.place} onChange={(e) => setSelection({ ...selection, place: e.target.value })} className="p-2 border border-emerald-300 bg-emerald-50 rounded focus:ring-2 focus:ring-emerald-500 outline-none text-black">
                 <option value="">Selecciona Lugar</option>
                 {deck
-                  .filter((card: Card) => card.type === 'place' && !myCards.some(myCard => myCard.name === card.name))
+                  // NUEVO: Agregamos notebookMarks[card.name] !== 'cross' al filtro
+                  .filter((card: Card) => card.type === 'place' && !myCards.some(myCard => myCard.name === card.name) && notebookMarks[card.name] !== 'cross')
                   .map((card: Card) => (
                     <option key={card.name} value={card.name}>{card.name}</option>
                 ))}
