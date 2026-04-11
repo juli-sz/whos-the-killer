@@ -2,7 +2,6 @@ import { useEffect, useRef, useState } from 'react';
 import { io } from 'socket.io-client';
 import type { Room, LobbyChatMessage, Card } from '../../shared/types';
 
-// Importamos nuestros nuevos componentes modulares
 import { MainMenu } from './components/MainMenu';
 import { Lobby } from './components/Lobby';
 import { GameBoard } from './components/GameBoard';
@@ -14,8 +13,14 @@ const socket = socketUrl
     ? io('http://localhost:3002')
     : io();
 
+// Interfaz para el historial de acciones
+export interface ActionLog {
+  id: number;
+  text: string;
+  type: string;
+}
+
 function App() {
-  // 1. ESTADOS DE LA APLICACIÓN
   const [isConnected, setIsConnected] = useState(socket.connected);
   const [playerName, setPlayerName] = useState('');
   const [roomInput, setRoomInput] = useState('');
@@ -23,25 +28,26 @@ function App() {
   const [error, setError] = useState('');
   const [myCards, setMyCards] = useState<Card[]>([]);
   
-  // Estados para modales y selecciones
   const [showAccuseModal, setShowAccuseModal] = useState(false);
   const [selection, setSelection] = useState({ suspect: '', weapon: '', place: '' });
   const [winnerName, setWinnerName] = useState<string | null>(null);
   const [showWinnerModal, setShowWinnerModal] = useState(false);
   
-  // Estados para el Chat del Lobby
+  const [accusationFeedback, setAccusationFeedback] = useState<{ message: string; victorious: boolean } | null>(null);
+  
+  // NUEVO ESTADO: Historial de la partida
+  const [actionLogs, setActionLogs] = useState<ActionLog[]>([]);
+  
   const [lobbyChatMessages, setLobbyChatMessages] = useState<LobbyChatMessage[]>([]);
   const [lobbyChatDraft, setLobbyChatDraft] = useState('');
   const lobbyChatEndRef = useRef<HTMLDivElement>(null);
   
   const [userId, setUserId] = useState(() => localStorage.getItem('whoIsTheKillerUserId') || '');
 
-  // 2. VARIABLES DERIVADAS
   const isMyTurn = currentRoom?.players[currentRoom.turnIndex]?.id === userId;
   const currentPlayerName = currentRoom?.players[currentRoom.turnIndex]?.name || '';
   const isTableHost = Boolean(currentRoom?.players.find(p => p.id === userId && p.isHost));
 
-  // 3. EFECTOS DE SOCKET.IO
   useEffect(() => {
     socket.on('connect', () => setIsConnected(true));
     socket.on('disconnect', () => setIsConnected(false));
@@ -52,6 +58,8 @@ function App() {
         setShowWinnerModal(false);
         setWinnerName(null);
         setMyCards([]);
+        setAccusationFeedback(null);
+        setActionLogs([]); // Limpiamos el historial
       }
     });
 
@@ -61,6 +69,8 @@ function App() {
       setShowWinnerModal(false);
       setWinnerName(null);
       setLobbyChatMessages([]);
+      setAccusationFeedback(null);
+      setActionLogs([]); // Limpiamos el historial al empezar
     });
 
     socket.on('lobbyChatMessage', (msg: LobbyChatMessage) => {
@@ -71,13 +81,15 @@ function App() {
     });
 
     socket.on('accusationResult', (result: { message: string; victorious: boolean }) => {
-      if (result.victorious) {
-        setError('');
-      } else {
-        setError(result.message);
-        alert(result.message);
-      }
+      setAccusationFeedback(result);
       setShowAccuseModal(false);
+      
+      // NUEVO: Agregamos el resultado al historial
+      setActionLogs(prev => [...prev, {
+        id: Date.now(),
+        text: result.message,
+        type: result.victorious ? 'success' : 'info'
+      }]);
     });
 
     socket.on('gameOver', (data: { winner: string }) => {
@@ -101,7 +113,6 @@ function App() {
     lobbyChatEndRef.current?.scrollIntoView({ behavior: 'smooth' });
   }, [lobbyChatMessages]);
 
-  // 4. FUNCIONES HANDLERS (Emiten eventos al servidor)
   const handleCreateRoom = () => {
     if (!playerName) return setError("Ingresa tu nombre primero");
     setError('');
@@ -116,8 +127,6 @@ function App() {
   const handleJoinRoom = () => {
     if (!playerName || !roomInput) return setError("Ingresa tu nombre y el código");
     setError('');
-    
-    // Le decimos a TypeScript exactamente qué nos va a devolver el servidor
     socket.emit("joinRoom", { playerName, roomId: roomInput.toUpperCase(), userId }, (response: { error?: string; room: Room; userId: string }) => {
       if (response.error) {
         setError(response.error);
@@ -158,7 +167,6 @@ function App() {
     setLobbyChatDraft('');
   };
 
-  // 5. RENDERIZADO CONDICIONAL DE VISTAS
   if (currentRoom?.status === 'playing') {
     return (
       <GameBoard 
@@ -178,6 +186,9 @@ function App() {
         winnerName={winnerName}
         onRestartGame={handleRestartGame}
         onReturnToLobby={handleReturnToLobby}
+        accusationFeedback={accusationFeedback}
+        setAccusationFeedback={setAccusationFeedback}
+        actionLogs={actionLogs} // Pasamos el historial al tablero
       />
     );
   }

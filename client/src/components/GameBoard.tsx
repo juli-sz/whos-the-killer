@@ -1,7 +1,8 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import type { Room, Card } from '../../../shared/types';
 import { deck } from '../../../shared/deck';
 import { DetectiveNotebook } from './DetectiveNotebook';
+import type { ActionLog } from '../App';
 
 interface GameBoardProps {
   currentRoom: Room;
@@ -20,6 +21,9 @@ interface GameBoardProps {
   winnerName: string | null;
   onRestartGame: () => void;
   onReturnToLobby: () => void;
+  accusationFeedback: { message: string; victorious: boolean } | null;
+  setAccusationFeedback: (feedback: { message: string; victorious: boolean } | null) => void;
+  actionLogs: ActionLog[]; // Recibimos el historial
 }
 
 export const GameBoard: React.FC<GameBoardProps> = ({
@@ -37,10 +41,19 @@ export const GameBoard: React.FC<GameBoardProps> = ({
   showWinnerModal,
   winnerName,
   onRestartGame,
-  onReturnToLobby
+  onReturnToLobby,
+  accusationFeedback,
+  setAccusationFeedback,
+  actionLogs
 }) => {
 
   const [isNotebookOpen, setIsNotebookOpen] = useState(true);
+  const logsEndRef = useRef<HTMLDivElement>(null);
+
+  // Auto-scroll para el historial cuando llega un mensaje nuevo
+  useEffect(() => {
+    logsEndRef.current?.scrollIntoView({ behavior: 'smooth' });
+  }, [actionLogs]);
 
   const getCardTheme = (type: string) => {
     switch (type) {
@@ -61,6 +74,7 @@ export const GameBoard: React.FC<GameBoardProps> = ({
       
       <div className="flex flex-wrap gap-8 items-start">
         
+        {/* Columna Izquierda */}
         <div className="flex-1 min-w-[300px]">
           
           <div className={`p-5 mb-6 rounded-xl border-l-8 shadow-sm ${isMyTurn ? '!bg-white !border-black' : '!bg-gray-200 !border-gray-600'}`}>
@@ -112,6 +126,7 @@ export const GameBoard: React.FC<GameBoardProps> = ({
             )}
           </div>
 
+          {/* Tus Cartas */}
           <div className="mt-8">
             <h4 className="text-lg font-bold text-gray-300 mb-3">Tu mano:</h4>
             <div className="flex gap-3 flex-wrap">
@@ -131,8 +146,38 @@ export const GameBoard: React.FC<GameBoardProps> = ({
               })}
             </div>
           </div>
+
+          {/* NUEVO: Historial de Investigación */}
+          <div className="mt-10 mb-8">
+            <h4 className="text-lg font-bold text-gray-300 mb-3 flex items-center gap-2">
+              📜 Historial de Investigación
+            </h4>
+            <div className="bg-slate-800/50 border border-slate-600 rounded-xl p-4 h-64 overflow-y-auto flex flex-col gap-3 shadow-inner">
+              {actionLogs.length === 0 ? (
+                <p className="text-slate-400 italic text-sm m-0 text-center mt-auto mb-auto">
+                  La investigación acaba de comenzar. Aún no hay pistas reveladas.
+                </p>
+              ) : (
+                actionLogs.map(log => (
+                  <div 
+                    key={log.id} 
+                    className={`p-3 rounded-lg border text-[0.95rem] whitespace-pre-wrap leading-relaxed ${
+                      log.type === 'success' 
+                        ? 'bg-green-900/30 border-green-700 text-green-100' 
+                        : 'bg-slate-900/80 border-slate-700 text-slate-200'
+                    }`}
+                  >
+                    {log.text}
+                  </div>
+                ))
+              )}
+              <div ref={logsEndRef} />
+            </div>
+          </div>
+
         </div>
 
+        {/* Columna Derecha: Libreta */}
         <div className="w-full max-w-[320px] flex-none">
           <button 
             onClick={() => setIsNotebookOpen(!isNotebookOpen)}
@@ -148,6 +193,7 @@ export const GameBoard: React.FC<GameBoardProps> = ({
         </div>
       </div>
 
+      {/* Modales (Ganador, Feedback y Acusación) se mantienen igual */}
       {showWinnerModal && winnerName && (
         <div className="fixed inset-0 bg-black/80 flex justify-center items-center z-[2000] p-4">
           <div className="bg-white p-8 rounded-2xl max-w-md w-full text-center shadow-2xl">
@@ -169,6 +215,27 @@ export const GameBoard: React.FC<GameBoardProps> = ({
                 Esperando a que el anfitrión de la mesa elija el siguiente paso…
               </p>
             )}
+          </div>
+        </div>
+      )}
+
+      {accusationFeedback && !showWinnerModal && (
+        <div className="fixed inset-0 bg-black/80 flex justify-center items-center z-[1500] p-4">
+          <div className="bg-white p-6 rounded-xl w-full max-w-md flex flex-col gap-4 shadow-2xl text-black">
+            <h3 className="text-xl font-bold text-gray-800 m-0 border-b pb-2 text-center">
+              Resultado de la Investigación
+            </h3>
+            
+            <div className="whitespace-pre-wrap text-gray-700 text-[1.05rem] my-2 p-4 bg-gray-50 border border-gray-200 rounded-lg">
+              {accusationFeedback.message}
+            </div>
+
+            <button 
+              onClick={() => setAccusationFeedback(null)} 
+              className="w-full py-3 bg-sky-600 hover:bg-sky-700 text-white font-bold rounded-lg shadow-sm transition-colors mt-2"
+            >
+              Entendido
+            </button>
           </div>
         </div>
       )}
