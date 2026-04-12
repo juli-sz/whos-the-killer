@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useRef } from 'react';
 import type { Room, Card } from '../../../shared/types';
 import { DetectiveNotebook, type Mark } from './DetectiveNotebook'; 
-import type { ActionLog } from '../App';
+import type { ActionLog } from '../hooks/useGameSocket';
 
 interface GameBoardProps {
   currentRoom: Room;
@@ -69,13 +69,7 @@ export const GameBoard: React.FC<GameBoardProps> = ({
       <div className="flex justify-between items-center mb-8">
         <h1 className="text-4xl font-black text-white tracking-tighter">Who's the Killer? ✈️</h1>
         
-        <button 
-          onClick={() => setIsNotebookOpen(!isNotebookOpen)}
-          className="py-2 px-6 bg-slate-800 hover:bg-slate-700 text-white font-bold rounded-xl shadow-md transition-all border border-slate-600 flex items-center gap-3"
-        >
-          <span>{isNotebookOpen ? 'Ocultar Libreta' : 'Ver Libreta'}</span>
-          <span className="bg-slate-600 px-2 rounded">{isNotebookOpen ? '▼' : '📓'}</span>
-        </button>
+        
       </div>
       
       <div className="flex flex-col gap-8">
@@ -172,6 +166,14 @@ export const GameBoard: React.FC<GameBoardProps> = ({
           </div>
         </div>
       )}
+
+      <button 
+          onClick={() => setIsNotebookOpen(!isNotebookOpen)}
+          className="py-2 px-6 bg-slate-800 hover:bg-slate-700 text-white font-bold rounded-xl shadow-md transition-all border border-slate-600 flex items-center gap-3"
+        >
+          <span>{isNotebookOpen ? 'Ocultar Libreta' : 'Ver Libreta'}</span>
+          <span className="bg-slate-600 px-2 rounded">{isNotebookOpen ? '▼' : '📓'}</span>
+      </button>
 
       {accusationFeedback && !showWinnerModal && (
         <div className="fixed inset-0 bg-slate-900/80 backdrop-blur-sm flex justify-center items-center z-50 p-4">

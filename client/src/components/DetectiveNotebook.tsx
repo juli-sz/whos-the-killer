@@ -23,8 +23,8 @@ export function DetectiveNotebook({ myCards = [], marks, setMarks, roomDeck }: D
     const items = roomDeck.filter(c => c.type === type).map(c => c.name);
     
     return (
-      <div className="flex flex-col h-full bg-white/40 p-3 rounded-lg border border-amber-200/50">
-        <h4 className="font-bold text-gray-800 border-b border-amber-300/60 pb-1 mb-2 uppercase text-[10px] tracking-widest text-center">
+      <div className="flex flex-col h-full bg-white/70 p-3 rounded-lg border border-amber-200/50">
+        <h4 className="font-bold text-gray-800 border-b border-amber-300/60 pb-1  uppercase text-20px tracking-widest text-center">
           {title}
         </h4>
         <div className="flex flex-col gap-0.5">
@@ -42,11 +42,13 @@ export function DetectiveNotebook({ myCards = [], marks, setMarks, roomDeck }: D
                     ? 'bg-gray-400/10 cursor-not-allowed' 
                     : isCross 
                       ? 'bg-yellow-400/20 hover:bg-yellow-400/40 cursor-pointer' 
-                      : 'hover:bg-amber-900/5 cursor-pointer'
+                      : mark === 'check'
+                      ? 'bg-green-400/20 hover:bg-green-400/40 cursor-pointer'
+                      : 'hover:bg-amber-900/20 cursor-pointer'
                 }`}
               >
                 <div className="flex flex-col overflow-hidden mr-2">
-                  <span className={`text-[13px] font-medium truncate ${isCross ? 'text-gray-400 line-through' : 'text-gray-700'}`}>
+                  <span className={`text-[15px] font-medium truncate ${isCross ? 'text-gray-400 line-through' : 'text-gray-700'}`}>
                     {item}
                   </span>
                 </div>
@@ -62,8 +64,8 @@ export function DetectiveNotebook({ myCards = [], marks, setMarks, roomDeck }: D
   };
 
   return (
-    <div className="bg-[#fffbe6] p-6 rounded-xl shadow-xl border border-amber-200 w-full font-sans">
-      <h3 className="text-center text-xl font-black text-gray-900 mb-6 border-b-2 border-amber-300 pb-2 uppercase tracking-tighter text-black!">
+    <div className="bg-[#ac9b76] p-3 rounded-xl shadow-xl border border-amber-200 w-full font-sans">
+      <h3 className="text-center text-xl font-black mb-6 border-b-2 border-amber-300 pb-2 uppercase tracking-tighter text-white/90">
         📓 Libreta de Pistas
       </h3>
       

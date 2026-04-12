@@ -112,6 +112,7 @@ export const Lobby: React.FC<LobbyProps> = ({
       <p className="text-gray-700 mb-6 bg-blue-50 border-l-4 border-blue-400 p-3 rounded-r">
         Esperando a que todos los viajeros aborden...
       </p>
+      <br></br>
 
       <div className="flex flex-wrap gap-6 items-start">
         <div className="flex-1 min-w-65 bg-white p-5 rounded-xl shadow-sm border border-gray-200">
