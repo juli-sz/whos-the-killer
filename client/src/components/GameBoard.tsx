@@ -47,7 +47,7 @@ export const GameBoard: React.FC<GameBoardProps> = ({
   actionLogs
 }) => {
 
-  const [isNotebookOpen, setIsNotebookOpen] = useState(true);
+  const [isNotebookOpen, setIsNotebookOpen] = useState(false);
   const [notebookMarks, setNotebookMarks] = useState<Record<string, Mark>>({});
   const logsEndRef = useRef<HTMLDivElement>(null);
 
@@ -100,21 +100,7 @@ export const GameBoard: React.FC<GameBoardProps> = ({
               )}
             </div>
 
-            <div className="mt-4">
-              <h4 className="text-sm font-black text-slate-400 uppercase tracking-widest mb-4">Tu mano de cartas:</h4>
-              <div className="flex gap-4 flex-wrap">
-                {myCards.map((card, i) => {
-                  const theme = getCardTheme(card.type);
-                  return (
-                    <div key={i} className={`px-4 py-4 border-2 rounded-2xl min-w-32 shadow-md flex flex-col items-center justify-center transition-transform hover:-translate-y-1 ${theme.bg}`}>
-                      <span className="text-[9px] uppercase font-black opacity-60 mb-2 tracking-widest">{theme.icon} {theme.label}</span>
-                      <span className="font-bold text-center text-sm leading-tight">{card.name}</span>
-                    </div>
-                  );
-                })}
-              </div>
-            </div>
-          </div>
+            
 
           <div className="flex flex-col h-full">
             <h4 className="text-sm font-black text-slate-400 uppercase tracking-widest mb-4">Archivo de Pistas:</h4>
@@ -130,6 +116,13 @@ export const GameBoard: React.FC<GameBoardProps> = ({
             </div>
           </div>
         </div>
+        <button 
+          onClick={() => setIsNotebookOpen(!isNotebookOpen)}
+          className="py-2 px-6 bg-slate-800 hover:bg-slate-700 text-white font-bold rounded-xl shadow-md transition-all border border-slate-600 flex items-center gap-3"
+        >
+          <span>{isNotebookOpen ? 'Ocultar Libreta' : 'Ver Libreta'}</span>
+          <span className="bg-slate-600 px-2 rounded">{isNotebookOpen ? '▼' : '📓'}</span>
+      </button>
 
         <div className={`transition-all duration-500 ease-in-out ${isNotebookOpen ? 'opacity-100 translate-y-0' : 'opacity-0 -translate-y-10 pointer-events-none hidden'}`}>
           <DetectiveNotebook 
@@ -140,6 +133,21 @@ export const GameBoard: React.FC<GameBoardProps> = ({
           />
         </div>
 
+        <div className="mt-4">
+              <h4 className="text-sm font-black text-slate-400 uppercase tracking-widest mb-4">Tu mano de cartas:</h4>
+              <div className="flex gap-4 flex-wrap">
+                {myCards.map((card, i) => {
+                  const theme = getCardTheme(card.type);
+                  return (
+                    <div key={i} className={`px-4 py-4 border-2 rounded-2xl min-w-32 shadow-md flex flex-col items-center justify-center transition-transform hover:-translate-y-1 ${theme.bg}`}>
+                      <span className="text-[9px] uppercase font-black opacity-60 mb-2 tracking-widest">{theme.icon} {theme.label}</span>
+                      <span className="font-bold text-center text-sm leading-tight">{card.name}</span>
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+          </div>
       </div>
 
       {showWinnerModal && winnerName && (
@@ -167,13 +175,7 @@ export const GameBoard: React.FC<GameBoardProps> = ({
         </div>
       )}
 
-      <button 
-          onClick={() => setIsNotebookOpen(!isNotebookOpen)}
-          className="py-2 px-6 bg-slate-800 hover:bg-slate-700 text-white font-bold rounded-xl shadow-md transition-all border border-slate-600 flex items-center gap-3"
-        >
-          <span>{isNotebookOpen ? 'Ocultar Libreta' : 'Ver Libreta'}</span>
-          <span className="bg-slate-600 px-2 rounded">{isNotebookOpen ? '▼' : '📓'}</span>
-      </button>
+      
 
       {accusationFeedback && !showWinnerModal && (
         <div className="fixed inset-0 bg-slate-900/80 backdrop-blur-sm flex justify-center items-center z-50 p-4">
