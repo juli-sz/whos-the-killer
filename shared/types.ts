@@ -1,12 +1,8 @@
-// shared/types.ts
-
 export type CardType = 'suspect' | 'weapon' | 'place';
 
 export interface Card {
   name: string;
   type: CardType;
-  photoUrl?: string;
-  color?: string; // Opcional, para futuras mejoras
 }
 
 export interface Player {
@@ -24,6 +20,7 @@ export interface Room {
   status: string;
   envelope?: { suspect: Card; weapon: Card; place: Card }; 
   turnIndex: number; 
+  deck: Card[]; // <--- ¡NUEVO! Cada mesa tiene su propio mazo
 }
 
 export interface LobbyChatMessage {

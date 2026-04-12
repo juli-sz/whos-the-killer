@@ -47,6 +47,7 @@ interface Room {
   status: 'waiting' | 'playing';
   envelope?: { suspect: Card; weapon: Card; place: Card };
   turnIndex: number;
+  deck: Card[]; // El mazo de la mesa
 }
 
 const deck: Card[] = [
@@ -101,9 +102,9 @@ const rooms: Record<string, Room> = {};
 function dealAndBroadcastGame(io: Server, roomId: string, room: Room) {
   room.status = 'playing';
 
-  let suspects = shuffleDeck(deck.filter(c => c.type === 'suspect'));
-  let weapons = shuffleDeck(deck.filter(c => c.type === 'weapon'));
-  let places = shuffleDeck(deck.filter(c => c.type === 'place'));
+  let suspects = shuffleDeck(room.deck.filter(c => c.type === 'suspect'));
+  let weapons = shuffleDeck(room.deck.filter(c => c.type === 'weapon'));
+  let places = shuffleDeck(room.deck.filter(c => c.type === 'place'));
 
   const suspectCard = suspects.pop();
   const weaponCard = weapons.pop();
@@ -138,7 +139,8 @@ function dealAndBroadcastGame(io: Server, roomId: string, room: Room) {
       id: room.id,
       status: room.status,
       turnIndex: room.turnIndex,
-      players: room.players.map(pl => ({ id: pl.id, name: pl.name, isHost: pl.isHost, connected: pl.connected }))
+      players: room.players.map(pl => ({ id: pl.id, name: pl.name, isHost: pl.isHost, connected: pl.connected })),
+      deck: room.deck // <--- ¡AQUÍ ESTABA EL ERROR! Ahora enviamos el mazo
     };
 
     io.to(p.socketId).emit("gameStarted", {
@@ -168,7 +170,8 @@ io.on("connection", (socket) => {
       id: roomId,
       players: [newPlayer],
       status: 'waiting',
-      turnIndex: 0
+      turnIndex: 0,
+      deck: [...deck] // Inicializamos con el mazo por defecto
     };
 
     socket.join(roomId);
@@ -196,7 +199,8 @@ io.on("connection", (socket) => {
           id: room.id,
           status: room.status,
           turnIndex: room.turnIndex,
-          players: room.players.map(pl => ({ id: pl.id, name: pl.name, isHost: pl.isHost, connected: pl.connected }))
+          players: room.players.map(pl => ({ id: pl.id, name: pl.name, isHost: pl.isHost, connected: pl.connected })),
+          deck: room.deck // <--- ¡AQUÍ TAMBIÉN! Para los que se reconectan
         };
         socket.emit("gameStarted", { room: safeRoomInfo, myCards: existingPlayer.cards });
       }
@@ -263,6 +267,18 @@ io.on("connection", (socket) => {
     }
   });
 
+  socket.on("updateDeck", ({ roomId, newDeck }) => {
+    const room = rooms[roomId];
+    if (room && room.status === 'waiting') {
+      const player = room.players.find(p => p.socketId === socket.id);
+      if (player && player.isHost) {
+        room.deck = newDeck;
+        io.to(roomId).emit("roomUpdated", room);
+        console.log(`Mazo actualizado en mesa ${roomId}`);
+      }
+    }
+  });
+
   socket.on("startGame", (roomId) => {
     const room = rooms[roomId];
     if (room && room.status === 'waiting') {
@@ -317,7 +333,6 @@ io.on("connection", (socket) => {
     }
   });
 
-  // 6. HACER ACUSACIÓN (ACTUALIZADO PARA ENVIAR MENSAJES ESPECÍFICOS AL QUE MUESTRA)
   socket.on("makeAccusation", ({ roomId, suspect, weapon, place }) => {
     const room = rooms[roomId];
     if (!room || room.status !== "playing") return;
@@ -333,7 +348,7 @@ io.on("connection", (socket) => {
 
     let disproved = false;
     let disprovedBy = "";
-    let disprovedById = ""; // Guardamos el ID del que desmiente para mandarle su mensaje privado
+    let disprovedById = ""; 
     let cardShown = "";
 
     for (let i = 1; i < room.players.length; i++) {
@@ -349,7 +364,7 @@ io.on("connection", (socket) => {
       if (match) {
         disproved = true;
         disprovedBy = playerToCheck.name;
-        disprovedById = playerToCheck.socketId; // ¡Lo atrapamos!
+        disprovedById = playerToCheck.socketId; 
         cardShown = match.name;
         break; 
       }
@@ -361,22 +376,18 @@ io.on("connection", (socket) => {
     };
 
     if (disproved) {
-      // Recorremos la mesa y le mandamos a cada uno la versión del chisme que le corresponde
       room.players.forEach(p => {
         if (p.socketId === socket.id) {
-          // 1. Al que preguntó: Le decimos quién lo desmintió y qué carta le mostró
           io.to(p.socketId).emit("accusationResult", {
             message: `Preguntaste por:\n🕵️ ${suspect} | 🔪 ${weapon} | 📍 ${place}\n\n❌ ${disprovedBy} desmintió tu teoría mostrándote: ${cardShown}`,
             victorious: false
           });
         } else if (p.socketId === disprovedById) {
-          // 2. Al que mostró la carta: Le recordamos qué preguntó el otro y qué carta automática le mandamos
           io.to(p.socketId).emit("accusationResult", {
             message: `${accuser?.name} sugirió a:\n🕵️ ${suspect} | 🔪 ${weapon} | 📍 ${place}\n\n👁️ Fuiste tú quien lo desmintió mostrándole: ${cardShown}`,
             victorious: false
           });
         } else {
-          // 3. Al resto de los chismosos: Solo les decimos que alguien desmintió la teoría (sin revelar cartas)
           io.to(p.socketId).emit("accusationResult", {
             message: `${accuser?.name} sugirió a:\n🕵️ ${suspect} | 🔪 ${weapon} | 📍 ${place}\n\n❌ ${disprovedBy} lo desmintió.`,
             victorious: false
@@ -385,7 +396,6 @@ io.on("connection", (socket) => {
       });
       passTurnAfterFailedAccusation();
     } else {
-      // NADIE lo pudo desmentir. Comprobamos el sobre final.
       if (room.envelope && room.envelope.suspect.name === suspect && 
           room.envelope.weapon.name === weapon && 
           room.envelope.place.name === place) {

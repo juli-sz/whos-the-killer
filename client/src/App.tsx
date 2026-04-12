@@ -34,8 +34,6 @@ function App() {
   const [showWinnerModal, setShowWinnerModal] = useState(false);
   
   const [accusationFeedback, setAccusationFeedback] = useState<{ message: string; victorious: boolean } | null>(null);
-  
-  // NUEVO ESTADO: Historial de la partida
   const [actionLogs, setActionLogs] = useState<ActionLog[]>([]);
   
   const [lobbyChatMessages, setLobbyChatMessages] = useState<LobbyChatMessage[]>([]);
@@ -59,7 +57,7 @@ function App() {
         setWinnerName(null);
         setMyCards([]);
         setAccusationFeedback(null);
-        setActionLogs([]); // Limpiamos el historial
+        setActionLogs([]); 
       }
     });
 
@@ -70,7 +68,7 @@ function App() {
       setWinnerName(null);
       setLobbyChatMessages([]);
       setAccusationFeedback(null);
-      setActionLogs([]); // Limpiamos el historial al empezar
+      setActionLogs([]); 
     });
 
     socket.on('lobbyChatMessage', (msg: LobbyChatMessage) => {
@@ -84,7 +82,6 @@ function App() {
       setAccusationFeedback(result);
       setShowAccuseModal(false);
       
-      // NUEVO: Agregamos el resultado al historial
       setActionLogs(prev => [...prev, {
         id: Date.now(),
         text: result.message,
@@ -167,6 +164,13 @@ function App() {
     setLobbyChatDraft('');
   };
 
+  // ¡NUEVO! Esta es la función en su lugar correcto, dentro de App()
+  const handleUpdateDeck = (newDeck: Card[]) => {
+    if (currentRoom) {
+      socket.emit("updateDeck", { roomId: currentRoom.id, newDeck });
+    }
+  };
+
   if (currentRoom?.status === 'playing') {
     return (
       <GameBoard 
@@ -188,7 +192,7 @@ function App() {
         onReturnToLobby={handleReturnToLobby}
         accusationFeedback={accusationFeedback}
         setAccusationFeedback={setAccusationFeedback}
-        actionLogs={actionLogs} // Pasamos el historial al tablero
+        actionLogs={actionLogs} 
       />
     );
   }
@@ -205,6 +209,7 @@ function App() {
         setLobbyChatDraft={setLobbyChatDraft}
         sendLobbyChat={sendLobbyChat}
         lobbyChatEndRef={lobbyChatEndRef}
+        onUpdateDeck={handleUpdateDeck} // <-- Se lo pasamos al Lobby aquí
       />
     );
   }
