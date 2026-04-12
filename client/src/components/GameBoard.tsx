@@ -49,7 +49,6 @@ export const GameBoard: React.FC<GameBoardProps> = ({
 
   const [isNotebookOpen, setIsNotebookOpen] = useState(true);
   const [notebookMarks, setNotebookMarks] = useState<Record<string, Mark>>({});
-  
   const logsEndRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -58,142 +57,95 @@ export const GameBoard: React.FC<GameBoardProps> = ({
 
   const getCardTheme = (type: string) => {
     switch (type) {
-      case 'suspect': 
-        return { bg: 'bg-blue-100 border-blue-400 text-blue-900', icon: '🕵️', label: 'Sospechoso' };
-      case 'weapon': 
-        return { bg: 'bg-red-100 border-red-400 text-red-900', icon: '🔪', label: 'Arma' };
-      case 'place': 
-        return { bg: 'bg-emerald-100 border-emerald-400 text-emerald-900', icon: '📍', label: 'Lugar' };
-      default: 
-        return { bg: 'bg-slate-100 border-slate-400 text-slate-900', icon: '❓', label: 'Desconocido' };
+      case 'suspect': return { bg: 'bg-blue-100 border-blue-400 text-blue-900', icon: '🕵️', label: 'Sospechoso' };
+      case 'weapon': return { bg: 'bg-red-100 border-red-400 text-red-900', icon: '🔪', label: 'Arma' };
+      case 'place': return { bg: 'bg-emerald-100 border-emerald-400 text-emerald-900', icon: '📍', label: 'Lugar' };
+      default: return { bg: 'bg-slate-100 border-slate-400 text-slate-900', icon: '❓', label: 'Desconocido' };
     }
   };
 
   return (
     <div className="max-w-7xl mx-auto p-6 font-sans">
-      <h1 className="text-3xl font-bold text-white mb-6">Who's the Killer? ✈️</h1>
-      
-      <div className="flex flex-wrap gap-8 items-start">
+      <div className="flex justify-between items-center mb-8">
+        <h1 className="text-4xl font-black text-white tracking-tighter">Who's the Killer? ✈️</h1>
         
-        <div className="flex-1 min-w-75">
+        <button 
+          onClick={() => setIsNotebookOpen(!isNotebookOpen)}
+          className="py-2 px-6 bg-slate-800 hover:bg-slate-700 text-white font-bold rounded-xl shadow-md transition-all border border-slate-600 flex items-center gap-3"
+        >
+          <span>{isNotebookOpen ? 'Ocultar Libreta' : 'Ver Libreta'}</span>
+          <span className="bg-slate-600 px-2 rounded">{isNotebookOpen ? '▼' : '📓'}</span>
+        </button>
+      </div>
+      
+      <div className="flex flex-col gap-8">
+        
+        <div className="grid grid-cols-1 lg:grid-cols-2 gap-8">
           
-          {/* Cartel de Turno */}
-          <div className={`p-5 mb-6 rounded-xl border-l-8 shadow-sm ${isMyTurn ? 'bg-white! border-black!' : 'bg-slate-200! border-slate-600!'}`}>
-            {isMyTurn ? (
-              <h2 className="text-xl font-bold m-0 text-black!">
-                🕵️ ¡Es tu turno, Detective {playerName}!
-              </h2>
-            ) : (
-              <h2 className="text-xl font-bold m-0 text-black!">
-                ⏳ Esperando a que {currentPlayerName} investigue...
-              </h2>
-            )}
-          </div>
+          <div className="flex flex-col gap-6">
+            <div className={`p-6 rounded-2xl border-l-12 shadow-lg ${isMyTurn ? 'bg-white! border-black!' : 'bg-slate-200! border-slate-600!'}`}>
+              {isMyTurn ? (
+                <h2 className="text-2xl font-black m-0 text-black! uppercase">🕵️ ¡Tu turno, Detective {playerName}!</h2>
+              ) : (
+                <h2 className="text-2xl font-bold m-0 text-black!">⏳ Turno de {currentPlayerName}...</h2>
+              )}
+            </div>
 
-          <div className="flex flex-col gap-4">
-            {isMyTurn && (
-              <div className="flex gap-3">
-                <button 
-                  onClick={() => setShowAccuseModal(true)} 
-                  className="px-5 py-2.5 bg-red-600 hover:bg-red-700 text-white font-bold rounded-lg shadow-md transition-colors"
-                >
-                  Hacer Acusación
-                </button>
-                <button 
-                  onClick={onNextTurn} 
-                  className="px-5 py-2.5 bg-slate-100 border border-slate-300 hover:bg-white text-slate-800 font-bold rounded-lg shadow-sm transition-colors"
-                >
-                  Pasar Turno
-                </button>
+            <div className="flex flex-wrap gap-4">
+              {isMyTurn && (
+                <>
+                  <button onClick={() => setShowAccuseModal(true)} className="px-8 py-4 bg-red-600 hover:bg-red-700 text-white font-black rounded-2xl shadow-xl transition-transform hover:scale-105 active:scale-95 uppercase tracking-widest">Accusation</button>
+                  <button onClick={onNextTurn} className="px-8 py-4 bg-white border-2 border-slate-300 hover:bg-slate-50 text-slate-900 font-black rounded-2xl shadow-md transition-all uppercase tracking-widest">Pasar Turno</button>
+                </>
+              )}
+              {isTableHost && (
+                <div className="flex gap-2 p-2 bg-amber-50 rounded-2xl border border-amber-200">
+                  <button onClick={onReturnToLobby} className="px-4 py-2 bg-amber-500 hover:bg-amber-600 text-white font-bold rounded-xl text-xs uppercase">Lobby</button>
+                  <button onClick={onRestartGame} className="px-4 py-2 bg-emerald-600 hover:bg-emerald-700 text-white font-bold rounded-xl text-xs uppercase">Reiniciar</button>
+                </div>
+              )}
+            </div>
+
+            <div className="mt-4">
+              <h4 className="text-sm font-black text-slate-400 uppercase tracking-widest mb-4">Tu mano de cartas:</h4>
+              <div className="flex gap-4 flex-wrap">
+                {myCards.map((card, i) => {
+                  const theme = getCardTheme(card.type);
+                  return (
+                    <div key={i} className={`px-4 py-4 border-2 rounded-2xl min-w-32 shadow-md flex flex-col items-center justify-center transition-transform hover:-translate-y-1 ${theme.bg}`}>
+                      <span className="text-[9px] uppercase font-black opacity-60 mb-2 tracking-widest">{theme.icon} {theme.label}</span>
+                      <span className="font-bold text-center text-sm leading-tight">{card.name}</span>
+                    </div>
+                  );
+                })}
               </div>
-            )}
-
-            {isTableHost && (
-              <div className="flex flex-wrap items-center gap-3 p-4 bg-amber-50 border border-amber-200 rounded-xl shadow-sm mt-2">
-                <span className="font-bold text-amber-900 mr-2">👑 Controles Admin:</span>
-                <button 
-                  onClick={onReturnToLobby} 
-                  className="px-4 py-2 bg-amber-500 hover:bg-amber-600 text-white font-medium rounded-lg text-sm transition-colors"
-                >
-                  Volver al Lobby
-                </button>
-                <button 
-                  onClick={onRestartGame} 
-                  className="px-4 py-2 bg-emerald-600 hover:bg-emerald-700 text-white font-medium rounded-lg text-sm transition-colors"
-                >
-                  Reiniciar Partida
-                </button>
-              </div>
-            )}
-          </div>
-
-          <div className="mt-8">
-            <h4 className="text-lg font-bold text-slate-200 mb-3">Tu mano:</h4>
-            <div className="flex gap-3 flex-wrap">
-              {myCards.map((card, i) => {
-                const theme = getCardTheme(card.type);
-                return (
-                  <div 
-                    key={i} 
-                    className={`px-4 py-3 border-2 rounded-xl min-w-30 shadow-sm flex flex-col items-center justify-center ${theme.bg}`}
-                  >
-                    <span className="text-[10px] uppercase font-black opacity-70 mb-1 tracking-wider">
-                      {theme.icon} {theme.label}
-                    </span>
-                    <span className="font-bold text-center text-sm">{card.name}</span>
-                  </div>
-                );
-              })}
             </div>
           </div>
 
-          <div className="mt-10 mb-8">
-            <h4 className="text-lg font-bold text-slate-200 mb-3 flex items-center gap-2">
-              📜 Historial de Investigación
-            </h4>
-            <div className="bg-slate-900/60 border border-slate-700 rounded-xl p-4 h-64 overflow-y-auto flex flex-col gap-3 shadow-inner backdrop-blur-sm">
+          <div className="flex flex-col h-full">
+            <h4 className="text-sm font-black text-slate-400 uppercase tracking-widest mb-4">Archivo de Pistas:</h4>
+            <div className="bg-slate-900/40 border border-slate-700/50 rounded-3xl p-6 h-75 overflow-y-auto flex flex-col gap-3 shadow-inner backdrop-blur-md">
               {actionLogs.length === 0 ? (
-                <p className="text-slate-400 italic text-sm m-0 text-center mt-auto mb-auto">
-                  La investigación acaba de comenzar. Aún no hay pistas reveladas.
-                </p>
+                <p className="text-slate-500 italic text-sm m-auto">Sin actividad reciente en la escena del crimen.</p>
               ) : (
                 actionLogs.map(log => (
-                  <div 
-                    key={log.id} 
-                    className={`p-3 rounded-lg border text-[0.95rem] whitespace-pre-wrap leading-relaxed ${
-                      log.type === 'success' 
-                        ? 'bg-emerald-900/40 border-emerald-700 text-emerald-100' 
-                        : 'bg-slate-800 border-slate-600 text-slate-200'
-                    }`}
-                  >
-                    {log.text}
-                  </div>
+                  <div key={log.id} className={`p-4 rounded-2xl border text-sm leading-relaxed ${log.type === 'success' ? 'bg-emerald-900/30 border-emerald-700 text-emerald-100' : 'bg-slate-800/80 border-slate-700 text-slate-200'}`}>{log.text}</div>
                 ))
               )}
               <div ref={logsEndRef} />
             </div>
           </div>
-
         </div>
 
-        <div className="w-full max-w-[320px] flex-none">
-          <button 
-            onClick={() => setIsNotebookOpen(!isNotebookOpen)}
-            className="w-full mb-3 py-3 px-4 bg-slate-800 hover:bg-slate-700 text-white font-bold rounded-xl shadow-md flex justify-between items-center transition-colors border border-slate-600"
-          >
-            <span className="flex items-center gap-2">📓 {isNotebookOpen ? 'Ocultar Libreta' : 'Mostrar Libreta'}</span>
-            <span>{isNotebookOpen ? '▼' : '▶'}</span>
-          </button>
-          
-          <div className={`${isNotebookOpen ? 'block' : 'hidden'}`}>
-            <DetectiveNotebook 
-              myCards={myCards} 
-              marks={notebookMarks} 
-              setMarks={setNotebookMarks} 
-              roomDeck={currentRoom.deck}
-            />
-          </div>
+        <div className={`transition-all duration-500 ease-in-out ${isNotebookOpen ? 'opacity-100 translate-y-0' : 'opacity-0 -translate-y-10 pointer-events-none hidden'}`}>
+          <DetectiveNotebook 
+            myCards={myCards} 
+            marks={notebookMarks} 
+            setMarks={setNotebookMarks} 
+            roomDeck={currentRoom.deck}
+          />
         </div>
+
       </div>
 
       {showWinnerModal && winnerName && (

@@ -7,7 +7,7 @@ interface DetectiveNotebookProps {
   myCards?: { name: string; type: string }[];
   marks: Record<string, Mark>;
   setMarks: React.Dispatch<React.SetStateAction<Record<string, Mark>>>;
-  roomDeck: Card[]; // <--- Recibe el mazo personalizado
+  roomDeck: Card[];
 }
 
 export function DetectiveNotebook({ myCards = [], marks, setMarks, roomDeck }: DetectiveNotebookProps) {
@@ -23,8 +23,8 @@ export function DetectiveNotebook({ myCards = [], marks, setMarks, roomDeck }: D
     const items = roomDeck.filter(c => c.type === type).map(c => c.name);
     
     return (
-      <div className="mb-5">
-        <h4 className="font-bold text-gray-800 border-b border-amber-300/60 pb-1 mb-2 uppercase text-xs tracking-wider">
+      <div className="flex flex-col h-full bg-white/40 p-3 rounded-lg border border-amber-200/50">
+        <h4 className="font-bold text-gray-800 border-b border-amber-300/60 pb-1 mb-2 uppercase text-[10px] tracking-widest text-center">
           {title}
         </h4>
         <div className="flex flex-col gap-0.5">
@@ -37,23 +37,20 @@ export function DetectiveNotebook({ myCards = [], marks, setMarks, roomDeck }: D
               <div 
                 key={item} 
                 onClick={() => cycleMark(item, isOwned)}
-                className={`flex justify-between items-center px-2 py-1.5 rounded-md transition-colors select-none ${
+                className={`flex justify-between items-center px-2 py-1 rounded-md transition-colors select-none ${
                   isOwned 
-                    ? 'bg-gray-400/20 cursor-not-allowed' 
+                    ? 'bg-gray-400/10 cursor-not-allowed' 
                     : isCross 
-                      ? 'bg-yellow-400/30 hover:bg-yellow-400/50 cursor-pointer' 
-                      : 'hover:bg-amber-900/10 cursor-pointer'
+                      ? 'bg-yellow-400/20 hover:bg-yellow-400/40 cursor-pointer' 
+                      : 'hover:bg-amber-900/5 cursor-pointer'
                 }`}
               >
-                <div className="flex flex-col overflow-hidden">
-                  <span className={`text-sm font-medium truncate ${isCross ? 'text-gray-500 line-through' : 'text-gray-800'}`}>
+                <div className="flex flex-col overflow-hidden mr-2">
+                  <span className={`text-[13px] font-medium truncate ${isCross ? 'text-gray-400 line-through' : 'text-gray-700'}`}>
                     {item}
                   </span>
-                  {isOwned && (
-                    <span className="text-[10px] text-blue-600 font-bold uppercase leading-none">En tu mano</span>
-                  )}
                 </div>
-                <span className="font-bold text-sm ml-2 shrink-0">
+                <span className="font-bold text-xs shrink-0">
                   {mark === 'cross' ? '❌' : mark === 'check' ? '✅' : '⬜'}
                 </span>
               </div>
@@ -65,14 +62,17 @@ export function DetectiveNotebook({ myCards = [], marks, setMarks, roomDeck }: D
   };
 
   return (
-    <div className="bg-[#fffbe6] p-5 rounded-lg shadow-md border border-amber-200 w-full max-w-[320px] font-sans">
-      <h3 className="text-center text-lg font-bold text-gray-900 mb-4 border-b-2 border-amber-300 pb-2 !text-black" style={{ color: 'black' }}>
+    <div className="bg-[#fffbe6] p-6 rounded-xl shadow-xl border border-amber-200 w-full font-sans">
+      <h3 className="text-center text-xl font-black text-gray-900 mb-6 border-b-2 border-amber-300 pb-2 uppercase tracking-tighter text-black!">
         📓 Libreta de Pistas
       </h3>
       
-      {renderSection('Sospechosos', 'suspect')}
-      {renderSection('Armas', 'weapon')}
-      {renderSection('Lugares', 'place')}
+      {/* Sistema de 3 columnas para las categorías */}
+      <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+        {renderSection('Sospechosos', 'suspect')}
+        {renderSection('Armas', 'weapon')}
+        {renderSection('Lugares', 'place')}
+      </div>
     </div>
   );
 }
