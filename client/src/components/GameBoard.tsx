@@ -86,6 +86,13 @@ export const GameBoard: React.FC<GameBoardProps> = ({
             </div>
 
             <div className="flex flex-wrap gap-4">
+              <button 
+          onClick={() => setIsNotebookOpen(!isNotebookOpen)}
+          className="py-2 px-6 bg-slate-800 hover:bg-slate-700 text-white font-bold rounded-xl shadow-md transition-all border border-slate-600 flex items-center gap-3"
+        >
+          <span>{isNotebookOpen ? 'Ocultar Libreta' : 'Ver Libreta'}</span>
+          <span className="bg-slate-600 px-2 rounded">{isNotebookOpen ? '▼' : '📓'}</span>
+      </button>
               {isMyTurn && (
                 <>
                   <button onClick={() => setShowAccuseModal(true)} className="px-8 py-4 bg-red-600 hover:bg-red-700 text-white font-black rounded-2xl shadow-xl transition-transform hover:scale-105 active:scale-95 uppercase tracking-widest">Accusation</button>
@@ -96,10 +103,11 @@ export const GameBoard: React.FC<GameBoardProps> = ({
                 <div className="flex gap-2 p-2 bg-amber-50 rounded-2xl border border-amber-200">
                   <button onClick={onReturnToLobby} className="px-4 py-2 bg-amber-500 hover:bg-amber-600 text-white font-bold rounded-xl text-xs uppercase">Lobby</button>
                   <button onClick={onRestartGame} className="px-4 py-2 bg-emerald-600 hover:bg-emerald-700 text-white font-bold rounded-xl text-xs uppercase">Reiniciar</button>
+                  
                 </div>
               )}
             </div>
-
+            
             
 
           <div className="flex flex-col h-full">
@@ -116,13 +124,7 @@ export const GameBoard: React.FC<GameBoardProps> = ({
             </div>
           </div>
         </div>
-        <button 
-          onClick={() => setIsNotebookOpen(!isNotebookOpen)}
-          className="py-2 px-6 bg-slate-800 hover:bg-slate-700 text-white font-bold rounded-xl shadow-md transition-all border border-slate-600 flex items-center gap-3"
-        >
-          <span>{isNotebookOpen ? 'Ocultar Libreta' : 'Ver Libreta'}</span>
-          <span className="bg-slate-600 px-2 rounded">{isNotebookOpen ? '▼' : '📓'}</span>
-      </button>
+        
 
         <div className={`transition-all duration-500 ease-in-out ${isNotebookOpen ? 'opacity-100 translate-y-0' : 'opacity-0 -translate-y-10 pointer-events-none hidden'}`}>
           <DetectiveNotebook 
