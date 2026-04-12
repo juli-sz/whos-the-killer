@@ -47,7 +47,8 @@ interface Room {
   status: 'waiting' | 'playing';
   envelope?: { suspect: Card; weapon: Card; place: Card };
   turnIndex: number;
-  deck: Card[]; // El mazo de la mesa
+  startingTurnIndex: number; // NUEVO: Para recordar a quién le toca empezar
+  deck: Card[];
 }
 
 const deck: Card[] = [
@@ -140,7 +141,7 @@ function dealAndBroadcastGame(io: Server, roomId: string, room: Room) {
       status: room.status,
       turnIndex: room.turnIndex,
       players: room.players.map(pl => ({ id: pl.id, name: pl.name, isHost: pl.isHost, connected: pl.connected })),
-      deck: room.deck // <--- ¡AQUÍ ESTABA EL ERROR! Ahora enviamos el mazo
+      deck: room.deck 
     };
 
     io.to(p.socketId).emit("gameStarted", {
@@ -171,7 +172,8 @@ io.on("connection", (socket) => {
       players: [newPlayer],
       status: 'waiting',
       turnIndex: 0,
-      deck: [...deck] // Inicializamos con el mazo por defecto
+      startingTurnIndex: -1, // -1 significa que la mesa acaba de crearse y nunca se jugó
+      deck: [...deck]
     };
 
     socket.join(roomId);
@@ -200,7 +202,7 @@ io.on("connection", (socket) => {
           status: room.status,
           turnIndex: room.turnIndex,
           players: room.players.map(pl => ({ id: pl.id, name: pl.name, isHost: pl.isHost, connected: pl.connected })),
-          deck: room.deck // <--- ¡AQUÍ TAMBIÉN! Para los que se reconectan
+          deck: room.deck
         };
         socket.emit("gameStarted", { room: safeRoomInfo, myCards: existingPlayer.cards });
       }
@@ -284,7 +286,11 @@ io.on("connection", (socket) => {
     if (room && room.status === 'waiting') {
       const player = room.players.find(p => p.socketId === socket.id);
       if (player && player.isHost) {
-        room.turnIndex = 0;
+        // LÓGICA DE ROTACIÓN: Si es la primera partida, elegimos a alguien al azar.
+        if (room.startingTurnIndex === -1) {
+          room.startingTurnIndex = Math.floor(Math.random() * room.players.length);
+        }
+        room.turnIndex = room.startingTurnIndex;
         dealAndBroadcastGame(io, roomId, room);
       }
     }
@@ -295,7 +301,9 @@ io.on("connection", (socket) => {
     if (room && room.status === 'playing') {
       const player = room.players.find(p => p.socketId === socket.id);
       if (player && player.isHost) {
-        room.turnIndex = 0;
+        // LÓGICA DE ROTACIÓN: Pasamos el turno inicial a la siguiente persona
+        room.startingTurnIndex = (room.startingTurnIndex + 1) % room.players.length;
+        room.turnIndex = room.startingTurnIndex;
         dealAndBroadcastGame(io, roomId, room);
       }
     }
@@ -308,7 +316,10 @@ io.on("connection", (socket) => {
       if (player && player.isHost) {
         room.status = 'waiting';
         delete room.envelope;
-        room.turnIndex = 0;
+        // LÓGICA DE ROTACIÓN: Preparamos el turno por si le dan a Iniciar desde el lobby
+        room.startingTurnIndex = (room.startingTurnIndex + 1) % room.players.length;
+        room.turnIndex = room.startingTurnIndex;
+        
         room.players.forEach(p => {
           p.cards = [];
         });
