@@ -89,6 +89,24 @@ export function useGameSocket() {
       setShowAccuseModal(false);
     });
 
+    // NUEVO EVENTO: Si el servidor te expulsa
+    socket.on('kicked', (data: { message: string }) => {
+      setCurrentRoom(null); // Destruimos la mesa actual para volver al menú
+      setMyCards([]);
+      setWinnerName(null);
+      setShowWinnerModal(false);
+      setAccusationFeedback(null);
+      setActionLogs([]);
+      setLobbyChatMessages([]);
+      setError(data.message); // Mostramos el mensaje de error en el MainMenu
+    });
+
+    socket.on('kicked', (data: { message: string }) => {
+      setCurrentRoom(null); // Destruye la mesa, lo que te devuelve al menú automáticamente
+      setError(data.message); // Guarda el mensaje: "Has sido expulsado..."
+      // ...
+    });
+
     return () => {
       socket.off('connect');
       socket.off('disconnect');
@@ -97,6 +115,7 @@ export function useGameSocket() {
       socket.off('accusationResult');
       socket.off('gameOver');
       socket.off('lobbyChatMessage');
+      socket.off('kicked'); // Limpieza del nuevo evento
     };
   }, []);
 
@@ -154,6 +173,12 @@ export function useGameSocket() {
     setLobbyChatDraft('');
   };
 
+  const handleUpdateDeck = (newDeck: Card[]) => {
+    if (currentRoom) {
+      socket.emit("updateDeck", { roomId: currentRoom.id, newDeck });
+    }
+  };
+
   const handleAddBot = () => {
     if (currentRoom) socket.emit("addBot", currentRoom.id);
   };
@@ -162,13 +187,11 @@ export function useGameSocket() {
     if (currentRoom) socket.emit("removeBot", { roomId: currentRoom.id, botId });
   };
 
-  const handleUpdateDeck = (newDeck: Card[]) => {
-    if (currentRoom) {
-      socket.emit("updateDeck", { roomId: currentRoom.id, newDeck });
-    }
+  // NUEVA FUNCIÓN: Para expulsar a un jugador humano
+  const handleKickPlayer = (playerId: string) => {
+    if (currentRoom) socket.emit("kickPlayer", { roomId: currentRoom.id, playerId });
   };
 
-  // Devolvemos todo lo que la interfaz gráfica (UI) pueda necesitar
   return {
     isConnected, error, playerName, setPlayerName, roomInput, setRoomInput,
     currentRoom, myCards, isMyTurn, currentPlayerName, isTableHost, userId,
@@ -177,6 +200,6 @@ export function useGameSocket() {
     lobbyChatMessages, lobbyChatDraft, setLobbyChatDraft, lobbyChatEndRef,
     handleCreateRoom, handleJoinRoom, handleStartGame, handleNextTurn,
     handleRestartGame, handleReturnToLobby, sendAccusation, sendLobbyChat, handleUpdateDeck,
-    handleAddBot, handleRemoveBot
+    handleAddBot, handleRemoveBot, handleKickPlayer // <-- La sumamos a la exportación
   };
 }

@@ -12,8 +12,9 @@ interface LobbyProps {
   sendLobbyChat: () => void;
   lobbyChatEndRef: RefObject<HTMLDivElement | null>;
   onUpdateDeck: (newDeck: Card[]) => void;
-  onAddBot: () => void;                // <-- Nueva Prop
-  onRemoveBot: (botId: string) => void; // <-- Nueva Prop
+  onAddBot: () => void;                
+  onRemoveBot: (botId: string) => void; 
+  onKickPlayer: (playerId: string) => void; // <-- NUEVA PROP
 }
 
 export const Lobby: React.FC<LobbyProps> = ({
@@ -27,8 +28,9 @@ export const Lobby: React.FC<LobbyProps> = ({
   sendLobbyChat,
   lobbyChatEndRef,
   onUpdateDeck,
-  onAddBot,       // <-- Nueva Prop
-  onRemoveBot     // <-- Nueva Prop
+  onAddBot,
+  onRemoveBot,
+  onKickPlayer
 }) => {
   const [showDeckEditor, setShowDeckEditor] = useState(false);
   const [localDeck, setLocalDeck] = useState<Card[]>([]);
@@ -75,7 +77,6 @@ export const Lobby: React.FC<LobbyProps> = ({
         </button>
       </div>
       
-      {/* SOLUCIONADO LINTER: max-h-100 en lugar del style en línea */}
       <div className="flex flex-col gap-3 overflow-y-auto pr-1 max-h-100">
         {localDeck.filter(c => c.type === type).length === 0 ? (
           <p className="text-center text-slate-400 text-sm italic py-4">No hay cartas en esta categoría.</p>
@@ -116,12 +117,13 @@ export const Lobby: React.FC<LobbyProps> = ({
       <p className="text-gray-700 mb-6 bg-blue-50 border-l-4 border-blue-400 p-3 rounded-r">
         Esperando a que todos los viajeros aborden...
       </p>
-      <br></br>
 
       <div className="flex flex-wrap gap-6 items-start">
         <div className="flex-1 min-w-65 bg-white p-5 rounded-xl shadow-sm border border-gray-200">
-          <h3 className="text-lg font-bold border-b pb-2 mb-3 text-gray-800">Pasajeros:</h3>
-          {isTableHost && currentRoom.players.length < 10 && (
+          
+          <h3 className="text-lg font-bold border-b pb-2 mb-3 text-gray-800 flex justify-between items-center">
+            Pasajeros:
+            {isTableHost && currentRoom.players.length < 10 && (
               <button 
                 onClick={onAddBot} 
                 className="text-xs bg-sky-100 hover:bg-sky-200 text-sky-700 px-2.5 py-1.5 rounded-lg transition-colors font-bold flex items-center gap-1"
@@ -129,24 +131,25 @@ export const Lobby: React.FC<LobbyProps> = ({
                 <span>🤖</span> + Bot
               </button>
             )}
+          </h3>
+
           <ul className="flex flex-col gap-2">
             {currentRoom.players.map(p => (
-              <li key={p.id} className="flex items-center gap-2 p-2 bg-gray-50 rounded">
+              <li key={p.id} className="flex items-center gap-2 p-2 bg-gray-50 rounded group">
                 <span className="font-medium">{p.name}</span>
                 {p.id === userId && <span className="text-xs bg-blue-100 text-blue-800 px-2 py-0.5 rounded-full font-bold">Tú</span>}
                 {p.isHost && <span title="Anfitrión">👑</span>}
                 
-                {/* Desconectado solo se muestra si NO es bot */}
                 {!p.connected && !p.isBot && <span className="text-xs text-red-500 font-bold ml-auto">🔴 Desconectado</span>}
                 
-                {/* Botón para que el Host elimine al bot */}
-                {isTableHost && p.isBot && (
+                {/* BOTÓN PARA ELIMINAR BOTS O JUGADORES */}
+                {isTableHost && p.id !== userId && (
                   <button 
-                    onClick={() => onRemoveBot(p.id)} 
-                    className="ml-auto text-xs p-1 bg-red-100 hover:bg-red-200 text-red-600 rounded transition-colors"
-                    title="Eliminar Bot"
+                    onClick={() => p.isBot ? onRemoveBot(p.id) : onKickPlayer(p.id)} 
+                    className="ml-auto text-xs p-1.5 bg-red-100 hover:bg-red-200 text-red-600 rounded transition-colors opacity-0 group-hover:opacity-100 focus:opacity-100"
+                    title={p.isBot ? "Eliminar Bot" : "Expulsar Jugador"}
                   >
-                    ❌
+                    {p.isBot ? '❌' : '👢'}
                   </button>
                 )}
               </li>

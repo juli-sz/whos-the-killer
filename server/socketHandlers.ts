@@ -11,7 +11,6 @@ function advanceTurnAndHandleBots(io: Server, roomId: string, room: Room) {
   const currentPlayer = room.players[room.turnIndex];
   if (currentPlayer?.isBot) {
     setTimeout(() => {
-      // Verificamos que sigan jugando y que siga siendo su turno (evita bugs si alguien reinicia rápido)
       if (room.status === 'playing' && room.players[room.turnIndex]?.id === currentPlayer.id) {
         advanceTurnAndHandleBots(io, roomId, room);
       }
@@ -101,7 +100,7 @@ export function registerSocketHandlers(io: Server, socket: Socket) {
   // 3. GESTIÓN DE BOTS
   socket.on("addBot", (roomId) => {
     const room = rooms[roomId];
-    if (room && room.status === 'waiting' && room.players.length < 10) { // Máximo 10 jugadores/bots
+    if (room && room.status === 'waiting' && room.players.length < 10) { 
       const player = room.players.find(p => p.socketId === socket.id);
       if (player && player.isHost) {
         const botCount = room.players.filter(p => p.isBot).length;
@@ -131,7 +130,36 @@ export function registerSocketHandlers(io: Server, socket: Socket) {
     }
   });
 
-  // 4. CHAT DEL LOBBY
+  // 4. EXPULSAR JUGADOR (KICK)
+  socket.on("kickPlayer", ({ roomId, playerId }) => {
+    const room = rooms[roomId];
+    if (room && room.status === 'waiting') {
+      const requester = room.players.find(p => p.socketId === socket.id);
+      
+      if (requester && requester.isHost && requester.id !== playerId) {
+        const playerToKick = room.players.find(p => p.id === playerId);
+        
+        if (playerToKick && !playerToKick.isBot) {
+          // A) Lo borramos de la lista de la mesa
+          room.players = room.players.filter(p => p.id !== playerId);
+          
+          // B) Buscamos su conexión física de red (Socket) y la obligamos a abandonar el canal
+          const targetSocket = io.sockets.sockets.get(playerToKick.socketId);
+          if (targetSocket) {
+            targetSocket.leave(roomId); // ¡La magia para que deje de ser un fantasma!
+          }
+
+          // C) Le mandamos el mensaje personal de expulsión
+          io.to(playerToKick.socketId).emit("kicked", { message: "Has sido expulsado de la mesa por el anfitrión." });
+          
+          // D) Actualizamos la mesa para los que quedaron adentro
+          io.to(roomId).emit("roomUpdated", room);
+        }
+      }
+    }
+  });
+
+  // 5. CHAT DEL LOBBY
   socket.on("lobbyChat", ({ roomId, text }: { roomId: string; text: string }) => {
     const room = rooms[roomId];
     if (!room || room.status !== "waiting") return;
@@ -150,7 +178,7 @@ export function registerSocketHandlers(io: Server, socket: Socket) {
     });
   });
 
-  // 5. DESCONEXIÓN
+  // 6. DESCONEXIÓN
   socket.on("disconnect", () => {
     console.log(`Socket desconectado: ${socket.id}`);
     for (const roomId in rooms) {
@@ -167,7 +195,7 @@ export function registerSocketHandlers(io: Server, socket: Socket) {
     }
   });
 
-  // 6. ACTUALIZAR MAZO (LOBBY)
+  // 7. ACTUALIZAR MAZO
   socket.on("updateDeck", ({ roomId, newDeck }) => {
     const room = rooms[roomId];
     if (room && room.status === 'waiting') {
@@ -180,7 +208,7 @@ export function registerSocketHandlers(io: Server, socket: Socket) {
     }
   });
 
-  // 7. INICIAR PARTIDA
+  // 8. INICIAR PARTIDA
   socket.on("startGame", (roomId) => {
     const room = rooms[roomId];
     if (room && room.status === 'waiting') {
@@ -192,7 +220,6 @@ export function registerSocketHandlers(io: Server, socket: Socket) {
         room.turnIndex = room.startingTurnIndex;
         dealAndBroadcastGame(io, roomId, room);
 
-        // Si el jugador aleatorio que inicia es un bot, lo hacemos jugar
         const startingPlayer = room.players[room.turnIndex];
         if (startingPlayer?.isBot) {
           setTimeout(() => {
@@ -205,7 +232,7 @@ export function registerSocketHandlers(io: Server, socket: Socket) {
     }
   });
 
-  // 8. REINICIAR PARTIDA
+  // 9. REINICIAR PARTIDA
   socket.on("restartGame", (roomId) => {
     const room = rooms[roomId];
     if (room && room.status === 'playing') {
@@ -227,7 +254,7 @@ export function registerSocketHandlers(io: Server, socket: Socket) {
     }
   });
 
-  // 9. VOLVER AL LOBBY
+  // 10. VOLVER AL LOBBY
   socket.on("returnToLobby", (roomId) => {
     const room = rooms[roomId];
     if (room && room.status === 'playing') {
@@ -244,7 +271,7 @@ export function registerSocketHandlers(io: Server, socket: Socket) {
     }
   });
 
-  // 10. PASAR TURNO
+  // 11. PASAR TURNO
   socket.on("nextTurn", (roomId) => {
     const room = rooms[roomId];
     if (room && room.status === 'playing') {
@@ -255,7 +282,7 @@ export function registerSocketHandlers(io: Server, socket: Socket) {
     }
   });
 
-  // 11. HACER ACUSACIÓN / SUGERENCIA
+  // 12. HACER ACUSACIÓN / SUGERENCIA
   socket.on("makeAccusation", ({ roomId, suspect, weapon, place }) => {
     const room = rooms[roomId];
     if (!room || room.status !== "playing") return;
@@ -272,7 +299,6 @@ export function registerSocketHandlers(io: Server, socket: Socket) {
     let disprovedById = ""; 
     let cardShown = "";
 
-    // Revisamos las cartas de los demás jugadores (incluyendo bots) en orden de turno
     for (let i = 1; i < room.players.length; i++) {
       const nextPlayerIndex = (accuserIndex + i) % room.players.length;
       const playerToCheck = room.players[nextPlayerIndex];
@@ -294,29 +320,24 @@ export function registerSocketHandlers(io: Server, socket: Socket) {
     if (disproved) {
       room.players.forEach(p => {
         if (p.socketId === socket.id) {
-          // Mensaje para el que acusa
           io.to(p.socketId).emit("accusationResult", {
             message: `Preguntaste por:\n🕵️ ${suspect} | 🔪 ${weapon} | 📍 ${place}\n\n❌ ${disprovedBy} desmintió tu teoría mostrándote: ${cardShown}`,
             victorious: false
           });
         } else if (p.socketId === disprovedById) {
-          // Mensaje para el que muestra (Si es un bot, Socket.io simplemente ignora este paso)
           io.to(p.socketId).emit("accusationResult", {
             message: `${accuser?.name} sugirió a:\n🕵️ ${suspect} | 🔪 ${weapon} | 📍 ${place}\n\n👁️ Fuiste tú quien lo desmintió mostrándole: ${cardShown}`,
             victorious: false
           });
         } else {
-          // Mensaje para los chismosos
           io.to(p.socketId).emit("accusationResult", {
             message: `${accuser?.name} sugirió a:\n🕵️ ${suspect} | 🔪 ${weapon} | 📍 ${place}\n\n❌ ${disprovedBy} lo desmintió.`,
             victorious: false
           });
         }
       });
-      // Avanzamos turno y verificamos si el siguiente es un bot
       advanceTurnAndHandleBots(io, roomId, room); 
     } else {
-      // Nadie pudo desmentir. Comprobamos el sobre secreto.
       if (room.envelope && room.envelope.suspect.name === suspect && 
           room.envelope.weapon.name === weapon && room.envelope.place.name === place) {
         if (accuser) {
