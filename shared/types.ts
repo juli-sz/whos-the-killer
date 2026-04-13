@@ -12,6 +12,7 @@ export interface Player {
   isHost: boolean;
   cards: Card[];
   connected: boolean;
+  isBot?: boolean; // <-- Nueva Prop para identificar bots
 }
 
 export interface Room {

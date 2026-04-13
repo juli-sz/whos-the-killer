@@ -45,6 +45,8 @@ function App() {
         sendLobbyChat={game.sendLobbyChat}
         lobbyChatEndRef={game.lobbyChatEndRef}
         onUpdateDeck={game.handleUpdateDeck}
+        onAddBot={game.handleAddBot}       // <--- ESTA
+        onRemoveBot={game.handleRemoveBot} // <--- Y ESTA
       />
     );
   }

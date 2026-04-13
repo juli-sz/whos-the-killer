@@ -154,6 +154,14 @@ export function useGameSocket() {
     setLobbyChatDraft('');
   };
 
+  const handleAddBot = () => {
+    if (currentRoom) socket.emit("addBot", currentRoom.id);
+  };
+
+  const handleRemoveBot = (botId: string) => {
+    if (currentRoom) socket.emit("removeBot", { roomId: currentRoom.id, botId });
+  };
+
   const handleUpdateDeck = (newDeck: Card[]) => {
     if (currentRoom) {
       socket.emit("updateDeck", { roomId: currentRoom.id, newDeck });
@@ -168,6 +176,7 @@ export function useGameSocket() {
     winnerName, showWinnerModal, accusationFeedback, setAccusationFeedback, actionLogs,
     lobbyChatMessages, lobbyChatDraft, setLobbyChatDraft, lobbyChatEndRef,
     handleCreateRoom, handleJoinRoom, handleStartGame, handleNextTurn,
-    handleRestartGame, handleReturnToLobby, sendAccusation, sendLobbyChat, handleUpdateDeck
+    handleRestartGame, handleReturnToLobby, sendAccusation, sendLobbyChat, handleUpdateDeck,
+    handleAddBot, handleRemoveBot
   };
 }

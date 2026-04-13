@@ -12,6 +12,7 @@ export interface Player {
   isHost: boolean;
   cards: Card[];
   connected: boolean; 
+  isBot?: boolean;
 }
 
 export interface Room {
