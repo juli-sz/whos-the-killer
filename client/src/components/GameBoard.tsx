@@ -1,17 +1,23 @@
-import React, { useState, useEffect, useRef } from 'react';
-import type { Room, Card } from '../../../shared/types';
-import { DetectiveNotebook, type Mark } from './DetectiveNotebook'; 
+import React, { useState, useEffect, useCallback } from 'react';
+import type { AccusationResult, AccusationStarted, CardChoicePrompt, Room } from '../../../shared/types';
+import { DetectiveNotebook, type Mark } from './DetectiveNotebook';
+import { OvalTable } from './board/OvalTable';
+import { GameCard } from './board/GameCard';
+import { SelectionSlots } from './board/SelectionSlots';
+import { Drawer } from './board/Drawer';
+import { ChatDrawer } from './board/ChatDrawer';
+import { HistoryDrawer } from './board/HistoryDrawer';
 import type { ActionLog } from '../hooks/useGameSocket';
+import type { LobbyChatMessage } from '../../../shared/types';
 
 interface GameBoardProps {
   currentRoom: Room;
+  userId: string;
   playerName: string;
   isMyTurn: boolean;
   currentPlayerName: string;
   isTableHost: boolean;
   myCards: { name: string; type: string }[];
-  showAccuseModal: boolean;
-  setShowAccuseModal: (show: boolean) => void;
   selection: { suspect: string; weapon: string; place: string };
   setSelection: React.Dispatch<React.SetStateAction<{ suspect: string; weapon: string; place: string; }>>;
   onSendAccusation: () => void;
@@ -20,20 +26,34 @@ interface GameBoardProps {
   winnerName: string | null;
   onRestartGame: () => void;
   onReturnToLobby: () => void;
-  accusationFeedback: { message: string; victorious: boolean } | null;
-  setAccusationFeedback: (feedback: { message: string; victorious: boolean } | null) => void;
+  accusationFeedback: AccusationResult | null;
+  setAccusationFeedback: (feedback: AccusationResult | null) => void;
+  activeAccusation: AccusationStarted | null;
+  cardChoicePrompt: CardChoicePrompt | null;
+  onChooseCard: (cardName: string) => void;
+  turnRemainingMs: number;
   actionLogs: ActionLog[];
+  lobbyChatMessages: LobbyChatMessage[];
+  lobbyChatDraft: string;
+  setLobbyChatDraft: (text: string) => void;
+  sendLobbyChat: () => void;
+  lobbyChatEndRef: React.RefObject<HTMLDivElement | null>;
 }
+
+function notebookStorageKey(roomId: string, userId: string) {
+  return `whoIsTheKillerNotebook:${roomId}:${userId}`;
+}
+
+type PanelName = 'chat' | 'history' | 'notebook' | null;
 
 export const GameBoard: React.FC<GameBoardProps> = ({
   currentRoom,
+  userId,
   playerName,
   isMyTurn,
   currentPlayerName,
   isTableHost,
   myCards,
-  showAccuseModal,
-  setShowAccuseModal,
   selection,
   setSelection,
   onSendAccusation,
@@ -44,132 +64,182 @@ export const GameBoard: React.FC<GameBoardProps> = ({
   onReturnToLobby,
   accusationFeedback,
   setAccusationFeedback,
-  actionLogs
+  activeAccusation,
+  cardChoicePrompt,
+  onChooseCard,
+  turnRemainingMs,
+  actionLogs,
+  lobbyChatMessages,
+  lobbyChatDraft,
+  setLobbyChatDraft,
+  sendLobbyChat,
+  lobbyChatEndRef
 }) => {
+  const [openPanel, setOpenPanel] = useState<PanelName>(null);
+  const [showLeaveConfirm, setShowLeaveConfirm] = useState(false);
+  const [notebookMarks, setNotebookMarksState] = useState<Record<string, Mark>>({});
+  const storageKey = notebookStorageKey(currentRoom.id, userId);
 
-  const [isNotebookOpen, setIsNotebookOpen] = useState(false);
-  const [notebookMarks, setNotebookMarks] = useState<Record<string, Mark>>({});
-  const logsEndRef = useRef<HTMLDivElement>(null);
+  // Persiste cada cambio de inmediato (en vez de un efecto separado) para no
+  // pisar los datos recién cargados con un valor todavía no actualizado.
+  const setNotebookMarks = useCallback((update: React.SetStateAction<Record<string, Mark>>) => {
+    setNotebookMarksState(prev => {
+      const next = typeof update === 'function' ? (update as (p: Record<string, Mark>) => Record<string, Mark>)(prev) : update;
+      localStorage.setItem(storageKey, JSON.stringify(next));
+      return next;
+    });
+  }, [storageKey]);
 
+  // Carga las notas guardadas de esta mesa (permite reconectar sin perder la libreta)
   useEffect(() => {
-    logsEndRef.current?.scrollIntoView({ behavior: 'smooth' });
-  }, [actionLogs]);
-
-  const getCardTheme = (type: string) => {
-    switch (type) {
-      case 'suspect': return { bg: 'bg-blue-100 border-blue-400 text-blue-900', icon: '🕵️', label: 'Sospechoso' };
-      case 'weapon': return { bg: 'bg-red-100 border-red-400 text-red-900', icon: '🔪', label: 'Arma' };
-      case 'place': return { bg: 'bg-emerald-100 border-emerald-400 text-emerald-900', icon: '📍', label: 'Lugar' };
-      default: return { bg: 'bg-slate-100 border-slate-400 text-slate-900', icon: '❓', label: 'Desconocido' };
+    try {
+      const saved = localStorage.getItem(storageKey);
+      setNotebookMarksState(saved ? JSON.parse(saved) : {});
+    } catch {
+      setNotebookMarksState({});
     }
-  };
+  }, [storageKey]);
+
+  // Auto-tacha la carta que te mostraron al desmentir tu acusación
+  useEffect(() => {
+    const revealed = accusationFeedback?.revealedCard;
+    if (!revealed) return;
+    setNotebookMarks(prev => (prev[revealed] === 'cross' ? prev : { ...prev, [revealed]: 'cross' }));
+  }, [accusationFeedback, setNotebookMarks]);
+
+  const togglePanel = (panel: Exclude<PanelName, null>) => setOpenPanel(prev => (prev === panel ? null : panel));
 
   return (
-    <div className="max-w-7xl mx-auto p-6 font-sans">
-      <div className="flex justify-between items-center mb-8">
-        <h1 className="text-4xl font-black text-white tracking-tighter">Who's the Killer? ✈️</h1>
-        
-        
-      </div>
-      
-      <div className="flex flex-col gap-8">
-        
-        <div className="grid grid-cols-1 lg:grid-cols-2 gap-8">
-          
-          <div className="flex flex-col gap-6">
-            <div className={`p-6 rounded-2xl border-l-12 shadow-lg ${isMyTurn ? 'bg-white! border-black!' : 'bg-slate-200! border-slate-600!'}`}>
-              {isMyTurn ? (
-                <h2 className="text-2xl font-black m-0 text-black! uppercase">🕵️ ¡Tu turno, Detective {playerName}!</h2>
-              ) : (
-                <h2 className="text-2xl font-bold m-0 text-black!">⏳ Turno de {currentPlayerName}...</h2>
-              )}
-            </div>
-
-            <div className="flex flex-wrap gap-4">
-              <button 
-          onClick={() => setIsNotebookOpen(!isNotebookOpen)}
-          className="py-2 px-6 bg-slate-800 hover:bg-slate-700 text-white font-bold rounded-xl shadow-md transition-all border border-slate-600 flex items-center gap-3"
-        >
-          <span>{isNotebookOpen ? 'Ocultar Libreta' : 'Ver Libreta'}</span>
-          <span className="bg-slate-600 px-2 rounded">{isNotebookOpen ? '▼' : '📓'}</span>
-      </button>
-              {isMyTurn && (
-                <>
-                  <button onClick={() => setShowAccuseModal(true)} className="px-8 py-4 bg-red-600 hover:bg-red-700 text-white font-black rounded-2xl shadow-xl transition-transform hover:scale-105 active:scale-95 uppercase tracking-widest">Accusation</button>
-                  <button onClick={onNextTurn} className="px-8 py-4 bg-white border-2 border-slate-300 hover:bg-slate-50 text-slate-900 font-black rounded-2xl shadow-md transition-all uppercase tracking-widest">Pasar Turno</button>
-                </>
-              )}
-              {isTableHost && (
-                <div className="flex gap-2 p-2 bg-amber-50 rounded-2xl border border-amber-200">
-                  <button onClick={onReturnToLobby} className="px-4 py-2 bg-amber-500 hover:bg-amber-600 text-white font-bold rounded-xl text-xs uppercase">Lobby</button>
-                  <button onClick={onRestartGame} className="px-4 py-2 bg-emerald-600 hover:bg-emerald-700 text-white font-bold rounded-xl text-xs uppercase">Reiniciar</button>
-                  
-                </div>
-              )}
-            </div>
-            
-            
-
-          <div className="flex flex-col h-full">
-            <h4 className="text-sm font-black text-slate-400 uppercase tracking-widest mb-4">Archivo de Pistas:</h4>
-            <div className="bg-slate-900/40 border border-slate-700/50 rounded-3xl p-6 h-75 overflow-y-auto flex flex-col gap-3 shadow-inner backdrop-blur-md">
-              {actionLogs.length === 0 ? (
-                <p className="text-slate-500 italic text-sm m-auto">Sin actividad reciente en la escena del crimen.</p>
-              ) : (
-                actionLogs.map(log => (
-                  <div key={log.id} className={`p-4 rounded-2xl border text-sm leading-relaxed ${log.type === 'success' ? 'bg-emerald-900/30 border-emerald-700 text-emerald-100' : 'bg-slate-800/80 border-slate-700 text-slate-200'}`}>{log.text}</div>
-                ))
-              )}
-              <div ref={logsEndRef} />
-            </div>
+    <div className="table-screen felt-page-bg">
+      <div className="max-w-6xl mx-auto p-6">
+        {/* ── Toolbar (z-50: por encima del fondo oscuro de los drawers) ── */}
+        <div className="relative z-50 flex flex-wrap justify-between items-center gap-3 mb-6">
+          <h1 className="font-display text-2xl font-black tracking-tight m-0" style={{ color: 'var(--color-gold-light)' }}>
+            🕵️ Who's the Killer?
+          </h1>
+          <div className="flex flex-wrap gap-2">
+            <ToolbarButton icon="📓" label="Libreta" active={openPanel === 'notebook'} onClick={() => togglePanel('notebook')} />
+            <ToolbarButton icon="📜" label="Historial" active={openPanel === 'history'} onClick={() => togglePanel('history')} />
+            <ToolbarButton icon="💬" label="Chat" active={openPanel === 'chat'} onClick={() => togglePanel('chat')} />
+            {isTableHost && (
+              <>
+                <ToolbarButton icon="🚪" label="Lobby" onClick={() => setShowLeaveConfirm(true)} />
+                <ToolbarButton icon="🔄" label="Reiniciar" onClick={onRestartGame} />
+              </>
+            )}
           </div>
         </div>
-        
 
-        <div className={`transition-all duration-500 ease-in-out ${isNotebookOpen ? 'opacity-100 translate-y-0' : 'opacity-0 -translate-y-10 pointer-events-none hidden'}`}>
-          <DetectiveNotebook 
-            myCards={myCards} 
-            marks={notebookMarks} 
-            setMarks={setNotebookMarks} 
-            roomDeck={currentRoom.deck}
+        {/* ── Mesa ovalada ── */}
+        <div
+          className="rounded-3xl p-6 mb-6 shadow-xl"
+          style={{ background: 'rgba(0,0,0,0.35)', border: '1px solid rgba(201,168,76,0.2)' }}
+        >
+          <OvalTable
+            players={currentRoom.players}
+            turnIndex={currentRoom.turnIndex}
+            myId={userId}
+            activeAccusation={activeAccusation}
+            turnRemainingMs={turnRemainingMs}
+            turnDurationMs={currentRoom.turnDurationMs}
+            currentPlayerName={currentPlayerName}
           />
         </div>
 
-        <div className="mt-4">
-              <h4 className="text-sm font-black text-slate-400 uppercase tracking-widest mb-4">Tu mano de cartas:</h4>
-              <div className="flex gap-4 flex-wrap">
-                {myCards.map((card, i) => {
-                  const theme = getCardTheme(card.type);
-                  return (
-                    <div key={i} className={`px-4 py-4 border-2 rounded-2xl min-w-32 shadow-md flex flex-col items-center justify-center transition-transform hover:-translate-y-1 ${theme.bg}`}>
-                      <span className="text-[9px] uppercase font-black opacity-60 mb-2 tracking-widest">{theme.icon} {theme.label}</span>
-                      <span className="font-bold text-center text-sm leading-tight">{card.name}</span>
-                    </div>
-                  );
-                })}
-              </div>
+        {isMyTurn && (
+          <div
+            className="p-4 mb-6 rounded-2xl text-center animate-card-deal font-display uppercase tracking-widest"
+            style={{ background: 'rgba(201,168,76,0.12)', border: '1px solid var(--color-gold)', color: 'var(--color-gold-light)' }}
+          >
+            🕵️ ¡Tu turno, Detective {playerName}!
+          </div>
+        )}
+
+        {/* ── Zona inferior: Mi Mano | Slots de selección | Acciones ── */}
+        <div
+          className="rounded-3xl p-6 flex flex-col md:flex-row gap-6 items-stretch"
+          style={{ background: 'rgba(0,0,0,0.35)', border: '1px solid rgba(201,168,76,0.2)' }}
+        >
+          {/* Bottom-left: Mi Mano */}
+          <div className="flex flex-col gap-3 shrink-0">
+            <span className="font-display text-xs uppercase tracking-widest" style={{ color: 'var(--color-gold-light)' }}>
+              Mi Mano
+            </span>
+            <div className="flex gap-2 flex-wrap max-w-xs">
+              {myCards.map((card, i) => (
+                <GameCard key={card.name} card={{ name: card.name, type: card.type as 'suspect' | 'weapon' | 'place' }} size="md" style={{ animationDelay: `${i * 60}ms` }} className="animate-deal-card" />
+              ))}
             </div>
           </div>
+
+          {/* Right of hand: slots de selección para la pregunta/acusación */}
+          <SelectionSlots
+            deck={currentRoom.deck}
+            myCards={myCards}
+            notebookMarks={notebookMarks}
+            selection={selection}
+            setSelection={setSelection}
+            onConfirm={onSendAccusation}
+            isMyTurn={isMyTurn}
+          />
+
+          {/* Pasar turno */}
+          {isMyTurn && (
+            <div className="flex items-end">
+              <button
+                onClick={onNextTurn}
+                className="px-6 py-3 rounded-xl font-display text-xs font-bold uppercase tracking-widest transition-all"
+                style={{ background: 'rgba(201,168,76,0.1)', border: '1px solid rgba(201,168,76,0.4)', color: 'var(--color-gold-light)' }}
+              >
+                Pasar Turno
+              </button>
+            </div>
+          )}
+        </div>
       </div>
 
+      {/* ── Drawers (slide-over) ── */}
+      <Drawer open={openPanel === 'notebook'} onClose={() => setOpenPanel(null)} title="Libreta de Pistas" icon="📓">
+        <div className="p-4">
+          <DetectiveNotebook myCards={myCards} marks={notebookMarks} setMarks={setNotebookMarks} roomDeck={currentRoom.deck} />
+        </div>
+      </Drawer>
+
+      <HistoryDrawer open={openPanel === 'history'} onClose={() => setOpenPanel(null)} logs={actionLogs} />
+
+      <ChatDrawer
+        open={openPanel === 'chat'}
+        onClose={() => setOpenPanel(null)}
+        messages={lobbyChatMessages}
+        draft={lobbyChatDraft}
+        setDraft={setLobbyChatDraft}
+        onSend={sendLobbyChat}
+        endRef={lobbyChatEndRef}
+        userId={userId}
+      />
+
+      {/* ── Modales ── */}
       {showWinnerModal && winnerName && (
-        <div className="fixed inset-0 bg-slate-900/80 backdrop-blur-sm flex justify-center items-center z-50 p-4">
-          <div className="bg-white p-8 rounded-2xl max-w-md w-full text-center shadow-2xl">
-            <h2 className="text-3xl font-bold mb-2 text-slate-800">🏆 ¡Partida terminada!</h2>
-            <p className="text-lg my-4 text-slate-600">
-              El ganador es <strong className="text-slate-900 text-xl">{winnerName}</strong>.
+        <div className="fixed inset-0 bg-black/70 backdrop-blur-sm flex justify-center items-center z-50 p-4">
+          <div
+            className="p-8 rounded-2xl max-w-md w-full text-center shadow-2xl"
+            style={{ background: 'var(--color-mahogany-light)', border: '1px solid rgba(201,168,76,0.35)' }}
+          >
+            <h2 className="font-display text-3xl font-bold mb-2" style={{ color: 'var(--color-gold-light)' }}>🏆 ¡Partida terminada!</h2>
+            <p className="text-lg my-4" style={{ color: 'var(--color-cream)' }}>
+              El ganador es <strong style={{ color: 'var(--color-gold)' }}>{winnerName}</strong>.
             </p>
             {isTableHost ? (
               <div className="flex flex-col gap-3 mt-6">
-                <button onClick={onRestartGame} className="p-3 bg-emerald-600 hover:bg-emerald-700 text-white font-bold rounded-xl transition-colors">
+                <button onClick={onRestartGame} className="p-3 rounded-xl font-bold transition-colors" style={{ background: 'var(--color-gold)', color: '#1a1a1a' }}>
                   Empezar una nueva partida
                 </button>
-                <button onClick={onReturnToLobby} className="p-3 bg-sky-600 hover:bg-sky-700 text-white font-bold rounded-xl transition-colors">
+                <button onClick={onReturnToLobby} className="p-3 rounded-xl font-bold transition-colors" style={{ background: 'rgba(201,168,76,0.15)', color: 'var(--color-gold-light)', border: '1px solid rgba(201,168,76,0.35)' }}>
                   Volver al lobby
                 </button>
               </div>
             ) : (
-              <p className="text-slate-500 mt-6 text-sm">
+              <p className="mt-6 text-sm" style={{ color: 'rgba(245,237,216,0.6)' }}>
                 Esperando a que el anfitrión de la mesa elija el siguiente paso…
               </p>
             )}
@@ -177,22 +247,27 @@ export const GameBoard: React.FC<GameBoardProps> = ({
         </div>
       )}
 
-      
-
       {accusationFeedback && !showWinnerModal && (
-        <div className="fixed inset-0 bg-slate-900/80 backdrop-blur-sm flex justify-center items-center z-50 p-4">
-          <div className="bg-white p-6 rounded-2xl w-full max-w-md flex flex-col gap-4 shadow-2xl text-slate-800">
-            <h3 className="text-xl font-bold m-0 border-b pb-2 text-center">
+        <div className="fixed inset-0 bg-black/70 backdrop-blur-sm flex justify-center items-center z-50 p-4">
+          <div
+            className="p-6 rounded-2xl w-full max-w-md flex flex-col gap-4 shadow-2xl"
+            style={{ background: 'var(--color-mahogany-light)', border: '1px solid rgba(201,168,76,0.35)' }}
+          >
+            <h3 className="font-display text-xl font-bold m-0 border-b pb-2 text-center" style={{ color: 'var(--color-gold-light)', borderColor: 'rgba(201,168,76,0.2)' }}>
               Resultado de la Investigación
             </h3>
-            
-            <div className="whitespace-pre-wrap text-slate-700 text-[1.05rem] my-2 p-4 bg-slate-50 border border-slate-200 rounded-xl">
+
+            <div
+              className="whitespace-pre-wrap text-[1.05rem] my-2 p-4 rounded-xl"
+              style={{ background: 'rgba(0,0,0,0.25)', border: '1px solid rgba(201,168,76,0.2)', color: 'var(--color-cream)' }}
+            >
               {accusationFeedback.message}
             </div>
 
-            <button 
-              onClick={() => setAccusationFeedback(null)} 
-              className="w-full py-3 bg-sky-600 hover:bg-sky-700 text-white font-bold rounded-xl shadow-sm transition-colors mt-2"
+            <button
+              onClick={() => setAccusationFeedback(null)}
+              className="w-full py-3 rounded-xl font-bold transition-colors mt-2"
+              style={{ background: 'var(--color-gold)', color: '#1a1a1a' }}
             >
               Entendido
             </button>
@@ -200,53 +275,60 @@ export const GameBoard: React.FC<GameBoardProps> = ({
         </div>
       )}
 
-      {showAccuseModal && (
-        <div className="fixed inset-0 bg-slate-900/80 backdrop-blur-sm flex justify-center items-center z-50 p-4">
-          <div className="bg-white p-6 rounded-2xl w-full max-w-sm flex flex-col gap-4 shadow-2xl text-slate-800">
-            <h3 className="text-xl font-bold m-0 border-b border-slate-200 pb-2">¿Quién es el culpable?</h3>
-            
-            <div className="flex flex-col gap-1.5">
-              <label className="text-[11px] font-black text-sky-600 uppercase tracking-wider">🕵️ Sospechoso</label>
-              <select aria-label="Elegir sospechoso" value={selection.suspect} onChange={(e) => setSelection({ ...selection, suspect: e.target.value })} className="p-2.5 border border-sky-200 bg-sky-50/50 rounded-xl focus:ring-2 focus:ring-sky-500 outline-none text-slate-800 font-medium">
-                <option value="">Selecciona Sospechoso</option>
-                {currentRoom.deck
-                  .filter((card: Card) => card.type === 'suspect' && !myCards.some(myCard => myCard.name === card.name) && notebookMarks[card.name] !== 'cross')
-                  .map((card: Card) => (
-                    <option key={card.name} value={card.name}>{card.name}</option>
-                ))}
-              </select>
+      {cardChoicePrompt && !showWinnerModal && (
+        <div className="fixed inset-0 bg-black/70 backdrop-blur-sm flex justify-center items-center z-50 p-4">
+          <div
+            className="p-6 rounded-2xl w-full max-w-md flex flex-col gap-4 shadow-2xl text-center"
+            style={{ background: 'var(--color-mahogany-light)', border: '1px solid rgba(201,168,76,0.35)' }}
+          >
+            <h3 className="font-display text-lg font-bold m-0" style={{ color: 'var(--color-gold-light)' }}>
+              👁️ Elige qué carta mostrar
+            </h3>
+            <p className="text-sm" style={{ color: 'rgba(245,237,216,0.75)' }}>
+              {cardChoicePrompt.accuserName} preguntó por:
+              <br />
+              🕵️ {cardChoicePrompt.suspect} | 🔪 {cardChoicePrompt.weapon} | 📍 {cardChoicePrompt.place}
+              <br />
+              Tenés más de una carta que lo desmiente. Elegí cuál mostrarle.
+            </p>
+            <div className="flex gap-3 justify-center flex-wrap py-2">
+              {cardChoicePrompt.options.map(card => (
+                <GameCard key={card.name} card={card} size="md" onClick={() => onChooseCard(card.name)} />
+              ))}
             </div>
+          </div>
+        </div>
+      )}
 
-            <div className="flex flex-col gap-1.5">
-              <label className="text-[11px] font-black text-rose-600 uppercase tracking-wider">🔪 Arma</label>
-              <select aria-label="Elegir arma" value={selection.weapon} onChange={(e) => setSelection({ ...selection, weapon: e.target.value })} className="p-2.5 border border-rose-200 bg-rose-50/50 rounded-xl focus:ring-2 focus:ring-rose-500 outline-none text-slate-800 font-medium">
-                <option value="">Selecciona Arma</option>
-                {currentRoom.deck
-                  .filter((card: Card) => card.type === 'weapon' && !myCards.some(myCard => myCard.name === card.name) && notebookMarks[card.name] !== 'cross')
-                  .map((card: Card) => (
-                    <option key={card.name} value={card.name}>{card.name}</option>
-                ))}
-              </select>
-            </div>
-
-            <div className="flex flex-col gap-1.5">
-              <label className="text-[11px] font-black text-emerald-600 uppercase tracking-wider">📍 Lugar</label>
-              <select aria-label="Elegir lugar" value={selection.place} onChange={(e) => setSelection({ ...selection, place: e.target.value })} className="p-2.5 border border-emerald-200 bg-emerald-50/50 rounded-xl focus:ring-2 focus:ring-emerald-500 outline-none text-slate-800 font-medium">
-                <option value="">Selecciona Lugar</option>
-                {currentRoom.deck
-                  .filter((card: Card) => card.type === 'place' && !myCards.some(myCard => myCard.name === card.name) && notebookMarks[card.name] !== 'cross')
-                  .map((card: Card) => (
-                    <option key={card.name} value={card.name}>{card.name}</option>
-                ))}
-              </select>
-            </div>
-            
-            <div className="flex gap-3 mt-6 pt-2">
-              <button onClick={onSendAccusation} className="flex-1 py-3 bg-red-600 hover:bg-red-700 text-white font-bold rounded-xl shadow-sm transition-colors">
-                Confirmar
-              </button>
-              <button onClick={() => setShowAccuseModal(false)} className="flex-1 py-3 bg-slate-100 hover:bg-slate-200 border border-slate-300 text-slate-700 font-bold rounded-xl transition-colors">
+      {showLeaveConfirm && (
+        <div className="fixed inset-0 bg-black/70 backdrop-blur-sm flex justify-center items-center z-50 p-4">
+          <div
+            className="p-6 rounded-2xl w-full max-w-sm flex flex-col gap-4 shadow-2xl text-center"
+            style={{ background: 'var(--color-mahogany-light)', border: '1px solid rgba(201,168,76,0.35)' }}
+          >
+            <h3 className="font-display text-lg font-bold m-0" style={{ color: 'var(--color-gold-light)' }}>
+              ¿Volver al lobby?
+            </h3>
+            <p className="text-sm" style={{ color: 'rgba(245,237,216,0.75)' }}>
+              La partida en curso terminará para todos los jugadores de la mesa.
+            </p>
+            <div className="flex gap-3 mt-2">
+              <button
+                onClick={() => setShowLeaveConfirm(false)}
+                className="flex-1 py-2.5 rounded-xl font-bold transition-colors"
+                style={{ background: 'rgba(201,168,76,0.12)', color: 'var(--color-gold-light)', border: '1px solid rgba(201,168,76,0.3)' }}
+              >
                 Cancelar
+              </button>
+              <button
+                onClick={() => {
+                  setShowLeaveConfirm(false);
+                  onReturnToLobby();
+                }}
+                className="flex-1 py-2.5 rounded-xl font-bold transition-colors"
+                style={{ background: 'var(--color-gold)', color: '#1a1a1a' }}
+              >
+                Sí, volver
               </button>
             </div>
           </div>
@@ -255,3 +337,21 @@ export const GameBoard: React.FC<GameBoardProps> = ({
     </div>
   );
 };
+
+function ToolbarButton({ icon, label, active = false, onClick }: { icon: string; label: string; active?: boolean; onClick: () => void }) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      className="flex items-center gap-2 px-4 py-2 rounded-xl font-display text-xs font-bold uppercase tracking-widest transition-colors"
+      style={
+        active
+          ? { background: 'var(--color-gold)', color: '#1a1a1a' }
+          : { background: 'rgba(0,0,0,0.3)', color: 'var(--color-gold-light)', border: '1px solid rgba(201,168,76,0.25)' }
+      }
+    >
+      <span>{icon}</span>
+      {label}
+    </button>
+  );
+}

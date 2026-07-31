@@ -1,13 +1,11 @@
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { io } from 'socket.io-client';
-import type { Room, LobbyChatMessage, Card } from '../../../shared/types';
+import type { AccusationResult, AccusationStarted, AuthUser, Card, CardChoicePrompt, LobbyChatMessage, Room } from '../../../shared/types';
+import { playSound } from '../utils/sounds';
 
-const socketUrl = import.meta.env.VITE_SOCKET_URL;
-const socket = socketUrl
-  ? io(socketUrl)
-  : import.meta.env.DEV
-    ? io('http://localhost:3002')
-    : io();
+const socketUrl = import.meta.env.VITE_SOCKET_URL as string | undefined;
+const resolvedSocketUrl = socketUrl || (import.meta.env.DEV ? 'http://localhost:3002' : undefined);
+const socket = resolvedSocketUrl ? io(resolvedSocketUrl, { autoConnect: false }) : io({ autoConnect: false });
 
 export interface ActionLog {
   id: number;
@@ -15,36 +13,83 @@ export interface ActionLog {
   type: string;
 }
 
-export function useGameSocket() {
+const ROOM_STORAGE_KEY = 'whoIsTheKillerRoomId';
+const NAME_STORAGE_KEY = 'whoIsTheKillerPlayerName';
+
+export function useGameSocket(token: string, account: AuthUser, onAuthInvalid: () => void) {
   const [isConnected, setIsConnected] = useState(socket.connected);
-  const [playerName, setPlayerName] = useState('');
+  const [playerName, setPlayerName] = useState(account.displayName);
   const [roomInput, setRoomInput] = useState('');
   const [currentRoom, setCurrentRoom] = useState<Room | null>(null);
   const [error, setError] = useState('');
   const [myCards, setMyCards] = useState<Card[]>([]);
-  
-  const [showAccuseModal, setShowAccuseModal] = useState(false);
+
   const [selection, setSelection] = useState({ suspect: '', weapon: '', place: '' });
   const [winnerName, setWinnerName] = useState<string | null>(null);
   const [showWinnerModal, setShowWinnerModal] = useState(false);
-  
-  const [accusationFeedback, setAccusationFeedback] = useState<{ message: string; victorious: boolean } | null>(null);
+
+  const [accusationFeedback, setAccusationFeedback] = useState<AccusationResult | null>(null);
+  const [activeAccusation, setActiveAccusation] = useState<AccusationStarted | null>(null);
+  const [cardChoicePrompt, setCardChoicePrompt] = useState<CardChoicePrompt | null>(null);
   const [actionLogs, setActionLogs] = useState<ActionLog[]>([]);
-  
+
   const [lobbyChatMessages, setLobbyChatMessages] = useState<LobbyChatMessage[]>([]);
   const [lobbyChatDraft, setLobbyChatDraft] = useState('');
   const lobbyChatEndRef = useRef<HTMLDivElement>(null);
-  
-  const [userId, setUserId] = useState(() => localStorage.getItem('whoIsTheKillerUserId') || '');
 
+  const [turnRemainingMs, setTurnRemainingMs] = useState(0);
+
+  const hasAttemptedRejoin = useRef(false);
+  const timerWarningPlayedForTurn = useRef<string | null>(null);
+  const previousTurnPlayerId = useRef<string | null>(null);
+
+  const userId = account.id;
   const isMyTurn = currentRoom?.players[currentRoom.turnIndex]?.id === userId;
   const currentPlayerName = currentRoom?.players[currentRoom.turnIndex]?.name || '';
   const isTableHost = Boolean(currentRoom?.players.find(p => p.id === userId && p.isHost));
 
+  // --- Conexión autenticada con JWT -----------------------------------------
   useEffect(() => {
-    socket.on('connect', () => setIsConnected(true));
-    socket.on('disconnect', () => setIsConnected(false));
-    
+    socket.auth = { token };
+    socket.connect();
+    return () => {
+      socket.disconnect();
+    };
+  }, [token]);
+
+  // --- Reconexión a la mesa guardada (localStorage) tras un refresh --------
+  const attemptRejoin = useCallback(() => {
+    if (hasAttemptedRejoin.current) return;
+    const savedRoomId = localStorage.getItem(ROOM_STORAGE_KEY);
+    if (!savedRoomId) return;
+    hasAttemptedRejoin.current = true;
+    const savedName = localStorage.getItem(NAME_STORAGE_KEY) || account.displayName;
+    socket.emit('joinRoom', { playerName: savedName, roomId: savedRoomId }, (response: { error?: string; room: Room }) => {
+      if (response.error) {
+        localStorage.removeItem(ROOM_STORAGE_KEY);
+        return;
+      }
+      setCurrentRoom(response.room);
+    });
+  }, [account.displayName]);
+
+  useEffect(() => {
+    function handleConnect() {
+      setIsConnected(true);
+      attemptRejoin();
+    }
+    function handleDisconnect() {
+      setIsConnected(false);
+    }
+    function handleConnectError(err: Error) {
+      setIsConnected(false);
+      if (err.message === 'unauthorized') onAuthInvalid();
+    }
+
+    socket.on('connect', handleConnect);
+    socket.on('disconnect', handleDisconnect);
+    socket.on('connect_error', handleConnectError);
+
     socket.on('roomUpdated', (updatedRoom: Room) => {
       setCurrentRoom(updatedRoom);
       if (updatedRoom.status === 'waiting') {
@@ -52,7 +97,9 @@ export function useGameSocket() {
         setWinnerName(null);
         setMyCards([]);
         setAccusationFeedback(null);
-        setActionLogs([]); 
+        setActiveAccusation(null);
+        setCardChoicePrompt(null);
+        setActionLogs([]);
       }
     });
 
@@ -61,9 +108,12 @@ export function useGameSocket() {
       setMyCards(data.myCards);
       setShowWinnerModal(false);
       setWinnerName(null);
-      setLobbyChatMessages([]);
+      // El chat sigue vivo del lobby a la partida — no se limpia acá.
       setAccusationFeedback(null);
-      setActionLogs([]); 
+      setActiveAccusation(null);
+      setCardChoicePrompt(null);
+      setActionLogs([]);
+      playSound('cardFlip');
     });
 
     socket.on('lobbyChatMessage', (msg: LobbyChatMessage) => {
@@ -73,9 +123,17 @@ export function useGameSocket() {
       });
     });
 
-    socket.on('accusationResult', (result: { message: string; victorious: boolean }) => {
+    socket.on('accusationStarted', (payload: AccusationStarted) => {
+      setActiveAccusation(payload);
+      playSound('accusation');
+      setTimeout(() => {
+        setActiveAccusation(prev => (prev === payload ? null : prev));
+      }, 4000);
+    });
+
+    socket.on('accusationResult', (result: AccusationResult) => {
       setAccusationFeedback(result);
-      setShowAccuseModal(false);
+      setCardChoicePrompt(null);
       setActionLogs(prev => [...prev, {
         id: Date.now(),
         text: result.message,
@@ -83,123 +141,167 @@ export function useGameSocket() {
       }]);
     });
 
+    socket.on('chooseCardToShow', (payload: CardChoicePrompt) => {
+      setCardChoicePrompt(payload);
+    });
+
     socket.on('gameOver', (data: { winner: string }) => {
       setWinnerName(data.winner);
       setShowWinnerModal(true);
-      setShowAccuseModal(false);
+      playSound('roleReveal');
     });
 
-    // NUEVO EVENTO: Si el servidor te expulsa
     socket.on('kicked', (data: { message: string }) => {
-      setCurrentRoom(null); // Destruimos la mesa actual para volver al menú
+      localStorage.removeItem(ROOM_STORAGE_KEY);
+      setCurrentRoom(null);
       setMyCards([]);
       setWinnerName(null);
       setShowWinnerModal(false);
       setAccusationFeedback(null);
+      setActiveAccusation(null);
+      setCardChoicePrompt(null);
       setActionLogs([]);
       setLobbyChatMessages([]);
-      setError(data.message); // Mostramos el mensaje de error en el MainMenu
-    });
-
-    socket.on('kicked', (data: { message: string }) => {
-      setCurrentRoom(null); // Destruye la mesa, lo que te devuelve al menú automáticamente
-      setError(data.message); // Guarda el mensaje: "Has sido expulsado..."
-      // ...
+      setError(data.message);
     });
 
     return () => {
-      socket.off('connect');
-      socket.off('disconnect');
+      socket.off('connect', handleConnect);
+      socket.off('disconnect', handleDisconnect);
+      socket.off('connect_error', handleConnectError);
       socket.off('roomUpdated');
       socket.off('gameStarted');
+      socket.off('accusationStarted');
       socket.off('accusationResult');
+      socket.off('chooseCardToShow');
       socket.off('gameOver');
       socket.off('lobbyChatMessage');
-      socket.off('kicked'); // Limpieza del nuevo evento
+      socket.off('kicked');
     };
-  }, []);
+  }, [attemptRejoin, onAuthInvalid]);
+
+  // --- Persistimos la mesa activa para poder reconectar tras un refresh ----
+  useEffect(() => {
+    if (currentRoom?.id) {
+      localStorage.setItem(ROOM_STORAGE_KEY, currentRoom.id);
+      localStorage.setItem(NAME_STORAGE_KEY, playerName || account.displayName);
+    }
+  }, [currentRoom?.id, playerName, account.displayName]);
+
+  // --- Cronómetro de turno + aviso a los 5s restantes -----------------------
+  useEffect(() => {
+    if (!currentRoom || currentRoom.status !== 'playing' || !currentRoom.turnStartedAt) {
+      setTurnRemainingMs(0);
+      return;
+    }
+
+    const turnPlayerId = currentRoom.players[currentRoom.turnIndex]?.id ?? null;
+    if (turnPlayerId !== previousTurnPlayerId.current) {
+      previousTurnPlayerId.current = turnPlayerId;
+      timerWarningPlayedForTurn.current = null;
+      playSound('turnStart');
+    }
+
+    const tick = () => {
+      const remaining = Math.max(0, currentRoom.turnStartedAt + currentRoom.turnDurationMs - Date.now());
+      setTurnRemainingMs(remaining);
+      if (remaining <= 5000 && remaining > 0 && timerWarningPlayedForTurn.current !== turnPlayerId) {
+        timerWarningPlayedForTurn.current = turnPlayerId;
+        playSound('timerWarning');
+      }
+    };
+
+    tick();
+    const interval = setInterval(tick, 250);
+    return () => clearInterval(interval);
+  }, [currentRoom?.turnStartedAt, currentRoom?.turnIndex, currentRoom?.status]);
 
   const handleCreateRoom = () => {
-    if (!playerName) return setError("Ingresa tu nombre primero");
     setError('');
-    socket.emit("createRoom", { playerName, userId }, (response: { room: Room, userId: string }) => {
-      localStorage.setItem('whoIsTheKillerUserId', response.userId);
-      setUserId(response.userId);
+    socket.emit('createRoom', { playerName: playerName || account.displayName }, (response: { room: Room }) => {
+      hasAttemptedRejoin.current = true;
       setLobbyChatMessages([]);
       setCurrentRoom(response.room);
     });
   };
 
   const handleJoinRoom = () => {
-    if (!playerName || !roomInput) return setError("Ingresa tu nombre y el código");
+    if (!roomInput) {
+      setError('Ingresa el código de la mesa');
+      return;
+    }
     setError('');
-    socket.emit("joinRoom", { playerName, roomId: roomInput.toUpperCase(), userId }, (response: { error?: string; room: Room; userId: string }) => {
+    socket.emit('joinRoom', { playerName: playerName || account.displayName, roomId: roomInput.toUpperCase() }, (response: { error?: string; room: Room }) => {
       if (response.error) {
         setError(response.error);
       } else {
-        localStorage.setItem('whoIsTheKillerUserId', response.userId);
-        setUserId(response.userId);
+        hasAttemptedRejoin.current = true;
         setLobbyChatMessages([]);
         setCurrentRoom(response.room);
       }
     });
   };
 
-  const handleStartGame = () => currentRoom && socket.emit("startGame", currentRoom.id);
-  const handleNextTurn = () => currentRoom && socket.emit("nextTurn", currentRoom.id);
-  const handleRestartGame = () => currentRoom && socket.emit("restartGame", currentRoom.id);
-  const handleReturnToLobby = () => currentRoom && socket.emit("returnToLobby", currentRoom.id);
+  const handleStartGame = () => currentRoom && socket.emit('startGame', currentRoom.id);
+  const handleNextTurn = () => currentRoom && socket.emit('nextTurn', currentRoom.id);
+  const handleRestartGame = () => currentRoom && socket.emit('restartGame', currentRoom.id);
+  const handleReturnToLobby = () => currentRoom && socket.emit('returnToLobby', currentRoom.id);
 
   const sendAccusation = () => {
     if (!currentRoom) return;
     if (!selection.suspect || !selection.weapon || !selection.place) {
-      return setError("Debes elegir sospechoso, arma y lugar");
+      setError('Debes elegir sospechoso, arma y lugar');
+      return;
     }
-    socket.emit("makeAccusation", {
+    socket.emit('makeAccusation', {
       roomId: currentRoom.id,
       suspect: selection.suspect,
       weapon: selection.weapon,
       place: selection.place
     });
-    setShowAccuseModal(false);
     setSelection({ suspect: '', weapon: '', place: '' });
+  };
+
+  const chooseCard = (cardName: string) => {
+    if (!currentRoom) return;
+    socket.emit('cardChosen', { roomId: currentRoom.id, cardName });
+    setCardChoicePrompt(null);
   };
 
   const sendLobbyChat = () => {
     if (!currentRoom) return;
     const text = lobbyChatDraft.trim();
     if (!text) return;
-    socket.emit("lobbyChat", { roomId: currentRoom.id, text });
+    socket.emit('lobbyChat', { roomId: currentRoom.id, text });
     setLobbyChatDraft('');
   };
 
   const handleUpdateDeck = (newDeck: Card[]) => {
-    if (currentRoom) {
-      socket.emit("updateDeck", { roomId: currentRoom.id, newDeck });
-    }
+    if (currentRoom) socket.emit('updateDeck', { roomId: currentRoom.id, newDeck });
   };
 
   const handleAddBot = () => {
-    if (currentRoom) socket.emit("addBot", currentRoom.id);
+    if (currentRoom) socket.emit('addBot', currentRoom.id);
   };
 
   const handleRemoveBot = (botId: string) => {
-    if (currentRoom) socket.emit("removeBot", { roomId: currentRoom.id, botId });
+    if (currentRoom) socket.emit('removeBot', { roomId: currentRoom.id, botId });
   };
 
-  // NUEVA FUNCIÓN: Para expulsar a un jugador humano
   const handleKickPlayer = (playerId: string) => {
-    if (currentRoom) socket.emit("kickPlayer", { roomId: currentRoom.id, playerId });
+    if (currentRoom) socket.emit('kickPlayer', { roomId: currentRoom.id, playerId });
   };
 
   return {
-    isConnected, error, playerName, setPlayerName, roomInput, setRoomInput,
+    isConnected, error, setError, playerName, setPlayerName, roomInput, setRoomInput,
     currentRoom, myCards, isMyTurn, currentPlayerName, isTableHost, userId,
-    showAccuseModal, setShowAccuseModal, selection, setSelection,
-    winnerName, showWinnerModal, accusationFeedback, setAccusationFeedback, actionLogs,
+    selection, setSelection,
+    winnerName, showWinnerModal, accusationFeedback, setAccusationFeedback, activeAccusation, actionLogs,
+    cardChoicePrompt, chooseCard,
+    turnRemainingMs,
     lobbyChatMessages, lobbyChatDraft, setLobbyChatDraft, lobbyChatEndRef,
     handleCreateRoom, handleJoinRoom, handleStartGame, handleNextTurn,
     handleRestartGame, handleReturnToLobby, sendAccusation, sendLobbyChat, handleUpdateDeck,
-    handleAddBot, handleRemoveBot, handleKickPlayer // <-- La sumamos a la exportación
+    handleAddBot, handleRemoveBot, handleKickPlayer
   };
 }

@@ -1,22 +1,32 @@
 import { MainMenu } from './components/MainMenu';
 import { Lobby } from './components/Lobby';
 import { GameBoard } from './components/GameBoard';
+import { AuthScreen } from './components/auth/AuthScreen';
+import { ProfileBar } from './components/auth/ProfileBar';
+import { useAuth } from './hooks/useAuth';
 import { useGameSocket } from './hooks/useGameSocket';
+import type { AuthUser } from '../../shared/types';
 
-function App() {
-  const game = useGameSocket();
+interface AuthenticatedAppProps {
+  token: string;
+  user: AuthUser;
+  onLogout: () => void;
+  onUploadAvatar: (file: File) => Promise<void>;
+}
+
+function AuthenticatedApp({ token, user, onLogout, onUploadAvatar }: AuthenticatedAppProps) {
+  const game = useGameSocket(token, user, onLogout);
 
   if (game.currentRoom?.status === 'playing') {
     return (
-      <GameBoard 
+      <GameBoard
         currentRoom={game.currentRoom}
+        userId={game.userId}
         playerName={game.playerName}
         isMyTurn={game.isMyTurn}
         currentPlayerName={game.currentPlayerName}
         isTableHost={game.isTableHost}
         myCards={game.myCards}
-        showAccuseModal={game.showAccuseModal}
-        setShowAccuseModal={game.setShowAccuseModal}
         selection={game.selection}
         setSelection={game.setSelection}
         onSendAccusation={game.sendAccusation}
@@ -27,42 +37,77 @@ function App() {
         onReturnToLobby={game.handleReturnToLobby}
         accusationFeedback={game.accusationFeedback}
         setAccusationFeedback={game.setAccusationFeedback}
-        actionLogs={game.actionLogs} 
+        activeAccusation={game.activeAccusation}
+        cardChoicePrompt={game.cardChoicePrompt}
+        onChooseCard={game.chooseCard}
+        turnRemainingMs={game.turnRemainingMs}
+        actionLogs={game.actionLogs}
+        lobbyChatMessages={game.lobbyChatMessages}
+        lobbyChatDraft={game.lobbyChatDraft}
+        setLobbyChatDraft={game.setLobbyChatDraft}
+        sendLobbyChat={game.sendLobbyChat}
+        lobbyChatEndRef={game.lobbyChatEndRef}
       />
     );
   }
 
   if (game.currentRoom?.status === 'waiting') {
     return (
-      <Lobby 
-        currentRoom={game.currentRoom}
-        userId={game.userId}
-        isTableHost={game.isTableHost}
-        onStartGame={game.handleStartGame}
-        lobbyChatMessages={game.lobbyChatMessages}
-        lobbyChatDraft={game.lobbyChatDraft}
-        setLobbyChatDraft={game.setLobbyChatDraft}
-        sendLobbyChat={game.sendLobbyChat}
-        lobbyChatEndRef={game.lobbyChatEndRef}
-        onUpdateDeck={game.handleUpdateDeck}
-        onAddBot={game.handleAddBot}
-        onRemoveBot={game.handleRemoveBot}
-        onKickPlayer={game.handleKickPlayer} // <--- NUEVA LÍNEA
-      />
+      <div className="felt-page-bg">
+        <ProfileBar user={user} onUploadAvatar={onUploadAvatar} onLogout={onLogout} />
+        <Lobby
+          currentRoom={game.currentRoom}
+          userId={game.userId}
+          isTableHost={game.isTableHost}
+          onStartGame={game.handleStartGame}
+          lobbyChatMessages={game.lobbyChatMessages}
+          lobbyChatDraft={game.lobbyChatDraft}
+          setLobbyChatDraft={game.setLobbyChatDraft}
+          sendLobbyChat={game.sendLobbyChat}
+          lobbyChatEndRef={game.lobbyChatEndRef}
+          onUpdateDeck={game.handleUpdateDeck}
+          onAddBot={game.handleAddBot}
+          onRemoveBot={game.handleRemoveBot}
+          onKickPlayer={game.handleKickPlayer}
+        />
+      </div>
     );
   }
 
   return (
-    <MainMenu 
-      isConnected={game.isConnected}
-      error={game.error}
-      playerName={game.playerName}
-      setPlayerName={game.setPlayerName}
-      roomInput={game.roomInput}
-      setRoomInput={game.setRoomInput}
-      onCreateRoom={game.handleCreateRoom}
-      onJoinRoom={game.handleJoinRoom}
-    />
+    <>
+      <ProfileBar user={user} onUploadAvatar={onUploadAvatar} onLogout={onLogout} />
+      <MainMenu
+        isConnected={game.isConnected}
+        error={game.error}
+        playerName={game.playerName}
+        setPlayerName={game.setPlayerName}
+        roomInput={game.roomInput}
+        setRoomInput={game.setRoomInput}
+        onCreateRoom={game.handleCreateRoom}
+        onJoinRoom={game.handleJoinRoom}
+      />
+    </>
+  );
+}
+
+function App() {
+  const auth = useAuth();
+
+  if (auth.isLoading) {
+    return (
+      <div className="min-h-[80vh] flex items-center justify-center">
+        <span className="text-slate-400 font-bold uppercase tracking-widest text-sm">Cargando…</span>
+      </div>
+    );
+  }
+
+  if (!auth.token || !auth.user) {
+    return <AuthScreen authError={auth.authError} onLogin={auth.login} onRegister={auth.register} />;
+  }
+
+  return (
+    <AuthenticatedApp token={auth.token} user={auth.user} onLogout={auth.logout} onUploadAvatar={auth.uploadAvatar} />
   );
 }
 

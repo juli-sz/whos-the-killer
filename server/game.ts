@@ -1,5 +1,6 @@
 import { Server } from 'socket.io';
 import type { Room, Card } from './types.js';
+import { TURN_DURATION_MS } from './types.js';
 
 export function shuffleDeck(array: Card[]): Card[] {
   const newArray: Card[] = [...array];
@@ -10,8 +11,23 @@ export function shuffleDeck(array: Card[]): Card[] {
   return newArray;
 }
 
+/** Vista de la mesa segura para enviar al cliente (sin envelope ni cartas ajenas) */
+export function buildSafeRoomInfo(room: Room) {
+  return {
+    id: room.id,
+    status: room.status,
+    turnIndex: room.turnIndex,
+    turnStartedAt: room.turnStartedAt,
+    turnDurationMs: room.turnDurationMs,
+    players: room.players.map(pl => ({ id: pl.id, name: pl.name, isHost: pl.isHost, connected: pl.connected, isBot: pl.isBot, avatarUrl: pl.avatarUrl })),
+    deck: room.deck
+  };
+}
+
 export function dealAndBroadcastGame(io: Server, roomId: string, room: Room) {
   room.status = 'playing';
+  room.turnStartedAt = Date.now();
+  room.turnDurationMs = TURN_DURATION_MS;
 
   let suspects = shuffleDeck(room.deck.filter(c => c.type === 'suspect'));
   let weapons = shuffleDeck(room.deck.filter(c => c.type === 'weapon'));
@@ -43,15 +59,8 @@ export function dealAndBroadcastGame(io: Server, roomId: string, room: Room) {
     currentPlayerIndex = (currentPlayerIndex + 1) % room.players.length;
   });
 
+  const safeRoomInfo = buildSafeRoomInfo(room);
   room.players.forEach(p => {
-    const safeRoomInfo = {
-      id: room.id,
-      status: room.status,
-      turnIndex: room.turnIndex,
-      players: room.players.map(pl => ({ id: pl.id, name: pl.name, isHost: pl.isHost, connected: pl.connected })),
-      deck: room.deck 
-    };
-
     io.to(p.socketId).emit("gameStarted", {
       room: safeRoomInfo,
       myCards: p.cards
