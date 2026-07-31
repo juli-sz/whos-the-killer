@@ -25,7 +25,8 @@ function resolveCorsOrigin(): boolean | string | (string | RegExp)[] {
   if (isProd) {
     return true;
   }
-  return ['http://localhost:5173', 'http://127.0.0.1:5173'];
+  // Incluye el sitio de GitHub Pages para poder probar el front publicado contra este server local
+  return ['http://localhost:5173', 'http://127.0.0.1:5173', 'https://juli-sz.github.io'];
 }
 
 const corsOrigin = resolveCorsOrigin();
