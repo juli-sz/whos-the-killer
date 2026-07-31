@@ -75,7 +75,7 @@ function AuthenticatedApp({ token, user, onLogout, onUploadAvatar }: Authenticat
   }
 
   return (
-    <>
+    <div className="felt-page-bg">
       <ProfileBar user={user} onUploadAvatar={onUploadAvatar} onLogout={onLogout} />
       <MainMenu
         isConnected={game.isConnected}
@@ -87,7 +87,7 @@ function AuthenticatedApp({ token, user, onLogout, onUploadAvatar }: Authenticat
         onCreateRoom={game.handleCreateRoom}
         onJoinRoom={game.handleJoinRoom}
       />
-    </>
+    </div>
   );
 }
 
@@ -96,8 +96,10 @@ function App() {
 
   if (auth.isLoading) {
     return (
-      <div className="min-h-[80vh] flex items-center justify-center">
-        <span className="text-slate-400 font-bold uppercase tracking-widest text-sm">Cargando…</span>
+      <div className="table-screen felt-page-bg flex items-center justify-center">
+        <span className="font-display font-bold uppercase tracking-widest text-sm" style={{ color: 'var(--color-gold-light)' }}>
+          Cargando…
+        </span>
       </div>
     );
   }

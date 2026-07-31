@@ -11,6 +11,9 @@ interface MainMenuProps {
   onJoinRoom: () => void;
 }
 
+const goldText = { color: 'var(--color-gold-light)' } as const;
+const inputStyle = { background: 'rgba(0,0,0,0.3)', border: '1px solid rgba(201,168,76,0.25)', color: 'var(--color-cream)' } as const;
+
 export const MainMenu: React.FC<MainMenuProps> = ({
   isConnected,
   error,
@@ -22,82 +25,102 @@ export const MainMenu: React.FC<MainMenuProps> = ({
   onJoinRoom
 }) => {
   return (
-    <div className="min-h-[80vh] flex flex-col items-center justify-center p-6 font-sans">
-      <div className="max-w-md w-full bg-white p-8 rounded-3xl shadow-2xl border border-slate-200">
-        
+    <div className="table-screen flex flex-col items-center justify-center p-6" style={{ minHeight: '80vh' }}>
+      <div
+        className="max-w-md w-full p-8 rounded-3xl shadow-2xl"
+        style={{ background: 'var(--color-mahogany-light)', border: '1px solid rgba(201,168,76,0.35)' }}
+      >
         <div className="text-center mb-8">
-          <h1 className="text-5xl font-black text-slate-900 tracking-tighter mb-2">
+          <h1 className="font-display text-5xl font-black tracking-tight mb-2" style={goldText}>
             Who's the Killer? <span className="inline-block hover:rotate-12 transition-transform">🕵️‍♂️</span>
           </h1>
-          <p className="text-slate-500 font-medium">Resuelve el misterio antes que los demás.</p>
+          <p className="text-sm" style={{ color: 'rgba(245,237,216,0.7)' }}>Resuelve el misterio antes que los demás.</p>
         </div>
 
-        {/* CARTEL DE ERROR / EXPULSIÓN */}
         {error && (
-          <div className="mb-6 p-4 bg-rose-50 border-l-4 border-rose-500 rounded-r-xl shadow-sm animate-bounce-short">
+          <div className="mb-6 p-4 rounded-xl" style={{ background: 'rgba(176,32,32,0.15)', borderLeft: '4px solid #b02020' }}>
             <div className="flex items-center gap-3">
-              <span className="text-rose-500 text-xl">⚠️</span>
-              <p className="text-rose-700 font-bold text-sm">{error}</p>
+              <span className="text-xl">⚠️</span>
+              <p className="font-bold text-sm" style={{ color: '#f87171' }}>{error}</p>
             </div>
           </div>
         )}
 
         <div className="flex flex-col gap-6">
           <div className="flex flex-col gap-2">
-            <label className="text-xs font-black text-slate-500 uppercase tracking-widest ml-1">
+            <label className="font-display text-xs font-black uppercase tracking-widest ml-1" style={{ color: 'rgba(201,168,76,0.7)' }}>
               Tu Nombre de Detective
             </label>
-            <input 
-              type="text" 
-              placeholder="Ej: Juli" 
-              value={playerName} 
+            <input
+              type="text"
+              placeholder="Ej: Juli"
+              value={playerName}
               onChange={e => setPlayerName(e.target.value)}
-              className="w-full p-4 bg-slate-50 border border-slate-300 rounded-xl focus:ring-2 focus:ring-sky-500 focus:bg-white outline-none font-bold text-slate-800 transition-all shadow-inner"
+              className="w-full p-4 rounded-xl outline-none font-bold transition-all"
+              style={inputStyle}
               maxLength={15}
             />
           </div>
 
-          <button 
-            onClick={onCreateRoom} 
+          <button
+            onClick={onCreateRoom}
             disabled={!isConnected || !playerName}
-            className="w-full py-4 bg-emerald-600 hover:bg-emerald-700 disabled:bg-slate-300 disabled:cursor-not-allowed text-white font-black rounded-xl shadow-md transition-colors uppercase tracking-widest mt-2"
+            className="w-full py-4 rounded-xl font-display font-black uppercase tracking-widest transition-colors mt-2 disabled:cursor-not-allowed"
+            style={
+              !isConnected || !playerName
+                ? { background: 'rgba(201,168,76,0.15)', color: 'rgba(245,237,216,0.4)' }
+                : { background: 'linear-gradient(135deg, var(--color-gold), var(--color-gold-dim))', color: '#1a1a1a' }
+            }
           >
             Crear Nueva Mesa
           </button>
 
           <div className="relative flex items-center py-2">
-            <div className="flex-grow border-t border-slate-200"></div>
-            <span className="flex-shrink-0 mx-4 text-slate-400 text-xs font-bold uppercase tracking-widest">o únete a una</span>
-            <div className="flex-grow border-t border-slate-200"></div>
+            <div className="flex-grow border-t" style={{ borderColor: 'rgba(201,168,76,0.2)' }}></div>
+            <span className="font-display flex-shrink-0 mx-4 text-xs font-bold uppercase tracking-widest" style={{ color: 'rgba(201,168,76,0.5)' }}>
+              o únete a una
+            </span>
+            <div className="flex-grow border-t" style={{ borderColor: 'rgba(201,168,76,0.2)' }}></div>
           </div>
 
           <div className="flex gap-3">
-            <input 
-              type="text" 
-              placeholder="CÓDIGO" 
-              value={roomInput} 
+            <input
+              type="text"
+              placeholder="CÓDIGO"
+              value={roomInput}
               onChange={e => setRoomInput(e.target.value.toUpperCase())}
-              className="flex-[1.5] p-4 bg-slate-50 border border-slate-300 rounded-xl focus:ring-2 focus:ring-sky-500 focus:bg-white outline-none font-black text-slate-800 text-center uppercase tracking-widest transition-all shadow-inner"
+              className="flex-[1.5] p-4 rounded-xl outline-none font-black text-center uppercase tracking-widest transition-all"
+              style={inputStyle}
               maxLength={4}
             />
-            <button 
-              onClick={onJoinRoom} 
+            <button
+              onClick={onJoinRoom}
               disabled={!isConnected || !playerName || !roomInput}
-              className="flex-1 py-4 bg-sky-600 hover:bg-sky-700 disabled:bg-slate-300 disabled:cursor-not-allowed text-white font-black rounded-xl shadow-md transition-colors uppercase tracking-widest"
+              className="flex-1 py-4 rounded-xl font-display font-black uppercase tracking-widest transition-colors disabled:cursor-not-allowed"
+              style={
+                !isConnected || !playerName || !roomInput
+                  ? { background: 'rgba(201,168,76,0.15)', color: 'rgba(245,237,216,0.4)' }
+                  : { background: 'rgba(201,168,76,0.15)', color: 'var(--color-gold-light)', border: '1px solid rgba(201,168,76,0.4)' }
+              }
             >
               Entrar
             </button>
           </div>
         </div>
 
-        {/* Indicador de conexión al servidor */}
         <div className="mt-8 text-center flex items-center justify-center gap-2">
-          <div className={`w-2.5 h-2.5 rounded-full ${isConnected ? 'bg-emerald-500 shadow-[0_0_8px_rgba(16,185,129,0.6)]' : 'bg-rose-500 shadow-[0_0_8px_rgba(244,63,94,0.6)] animate-pulse'}`}></div>
-          <span className="text-xs font-bold text-slate-400 uppercase tracking-widest">
+          <div
+            className="w-2.5 h-2.5 rounded-full"
+            style={
+              isConnected
+                ? { background: '#4ade80', boxShadow: '0 0 8px rgba(74,222,128,0.6)' }
+                : { background: '#f87171', boxShadow: '0 0 8px rgba(244,63,94,0.6)' }
+            }
+          ></div>
+          <span className="font-display text-xs font-bold uppercase tracking-widest" style={{ color: 'rgba(245,237,216,0.5)' }}>
             {isConnected ? 'Conectado al servidor' : 'Desconectado'}
           </span>
         </div>
-
       </div>
     </div>
   );
