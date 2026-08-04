@@ -1,6 +1,6 @@
-// Metro configurado para monorepo con npm workspaces.
-// Sin esto, Metro no sigue el symlink de node_modules/@wtk/shared ni encuentra
-// los archivos fuera de mobile/.
+// Metro para monorepo con npm workspaces.
+// `expo/metro-config` ya detecta workspaces, pero dejamos las dos rutas
+// explicitas para que sea evidente de donde salen los paquetes.
 const { getDefaultConfig } = require('expo/metro-config');
 const path = require('path');
 
@@ -9,27 +9,20 @@ const workspaceRoot = path.resolve(projectRoot, '..');
 
 const config = getDefaultConfig(projectRoot);
 
-// 1) Vigilar toda la raiz del monorepo para que los cambios en shared/ recarguen.
+// Vigilar la raiz del monorepo: asi los cambios en shared/ recargan la app.
 config.watchFolders = [workspaceRoot];
 
-// 2) Buscar paquetes primero en mobile/ y despues en la raiz (donde npm hoistea).
+// Buscar paquetes primero en mobile/ y despues en la raiz (donde npm hoistea).
 config.resolver.nodeModulesPaths = [
   path.resolve(projectRoot, 'node_modules'),
   path.resolve(workspaceRoot, 'node_modules')
 ];
 
-// 3) IMPORTANTE: una sola instancia de React.
-// npm deja react 19.2.3 en mobile/node_modules (Expo lo pinea exacto) y otra
-// version en la raiz. @wtk/shared declara react como peer opcional, asi que sus
-// hooks resolverian el React de la RAIZ mientras la app usa el de mobile/ →
-// "Invalid hook call". Forzamos que todo el bundle use el de mobile/.
-config.resolver.extraNodeModules = {
-  react: path.resolve(projectRoot, 'node_modules/react'),
-  'react-native': path.resolve(projectRoot, 'node_modules/react-native')
-};
-
-// 4) Evita que Metro suba por la jerarquia de node_modules de forma implicita:
-//    con nodeModulesPaths explicito alcanza y es mas predecible.
-config.resolver.disableHierarchicalLookup = true;
+// NOTA: antes aca habia un `extraNodeModules` que forzaba react/react-native a
+// la copia de mobile/, y `disableHierarchicalLookup = true`. Los dos eran
+// parches para un React duplicado (19.2.3 en mobile vs 19.2.8 en la raiz).
+// Ahora el `overrides` del package.json raiz pinea react en 19.2.3 para todo el
+// monorepo, hay UNA sola copia, y los parches ya no hacen falta
+// (expo-doctor se quejaba de ellos).
 
 module.exports = config;

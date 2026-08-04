@@ -14,5 +14,9 @@
     "type-check": "npm run type-check -w @wtk/shared && npm run type-check -w web && npm run type-check -w mobile",
     "check-purity": "npm run check-platform-purity -w @wtk/shared",
     "dev:mobile": "npm run start -w mobile"
+  },
+  "overrides": {
+    "react": "19.2.3",
+    "react-dom": "19.2.3"
   }
 }
