@@ -153,10 +153,23 @@ Notas de diseno:
 
 1. `watchFolders` → Metro ve `shared/` fuera de `mobile/`.
 2. `nodeModulesPaths` → resuelve paquetes hoisteados en la raiz.
-3. `extraNodeModules` para `react` / `react-native` → **una sola instancia de React**.
-   npm deja `react@19.2.3` en `mobile/node_modules` (Expo lo pinea exacto) y otra version en
-   la raiz. Como `@wtk/shared` declara react como peer *opcional*, sus hooks resolverian el
-   React de la raiz mientras la app usa el de mobile → `Invalid hook call`.
+
+## Una sola copia de React (importante)
+
+Expo SDK 57 pinea `react` en **19.2.3 exacto**. Como `@wtk/shared` lo declara como peer
+`>=18`, npm bajaba otra version (19.2.8) a la raiz y quedaban 2-3 copias de React. En React
+Native eso termina en `Invalid hook call`, porque los hooks de shared usarian una instancia
+distinta a la de la app.
+
+Se resuelve con `overrides` en el `package.json` **raiz**:
+
+```json
+"overrides": { "react": "19.2.3", "react-dom": "19.2.3" }
+```
+
+(y `web` tambien pinea `19.2.3`). Con eso hay una sola copia y no hacen falta parches en
+Metro — antes habia un `extraNodeModules` + `disableHierarchicalLookup` que `expo-doctor`
+marcaba como riesgosos y ya se eliminaron. `npx expo-doctor` pasa 20/20.
 
 ## Backend desde el telefono
 
@@ -180,38 +193,78 @@ Estado verificado de esta maquina:
 
 ---
 
-# APK: lo que falta
+# Compilar el APK
 
-El proyecto esta listo para compilar, pero **el build no se pudo ejecutar acá**:
+Hay **dos caminos independientes**. No hace falta hacer los dos.
 
-| Requisito | Estado |
+| | A — EAS (nube) | B — local |
+|---|---|---|
+| Herramientas locales | ninguna | JDK 17 + Android SDK |
+| Cuenta de Expo | **si** | no |
+| Comando | `eas build -p android --profile preview` | `cd android && ./gradlew assembleRelease` |
+
+> Un build de EAS en la nube **no usa** las herramientas locales: compila en los servidores
+> de Expo. Instalar Android Studio no lo acelera ni es requisito.
+
+## Estado del entorno local (camino B)
+
+| Pieza | Estado |
 |---|---|
-| `eas.json` | ✅ creado (perfiles `development` / `preview` / `production`) |
-| `app.json` con `android.package` | ✅ `com.julisz.whosthekiller` |
-| Bundle de Metro para Android | ✅ verificado (878 modulos, 2 MB `.hbc`) |
-| Cuenta de Expo | ⛔ hace falta login interactivo |
-| JDK / Android SDK / Gradle | ⛔ no instalados en esta maquina |
-| emulador / `adb` | ⛔ no instalados |
+| JDK | ✅ Temurin 17.0.20 en `%LOCALAPPDATA%\Programs\Java\jdk-17.0.20+8` |
+| `JAVA_HOME` | ✅ seteado (scope User) |
+| Gradle | ✅ 9.3.1 (wrapper `mobile/android/gradlew`, sobre JDK 17) |
+| Proyecto nativo | ✅ generado con `npx expo prebuild --platform android` |
+| Android cmdline-tools | ✅ en `%LOCALAPPDATA%\Android\Sdk\cmdline-tools\latest` (sdkmanager 19.0) |
+| `ANDROID_HOME` | ✅ seteado (scope User) |
+| Paquetes del SDK | ⛔ **falta** — hay que aceptar la licencia de Android |
+| `eas-cli` | ✅ 21.5.0 global |
+| Cuenta de Expo / `eas login` | ⛔ **falta** — lo tiene que hacer una persona |
 
-Para sacar el APK:
+### Los 2 comandos que faltan (camino B)
+
+El proyecto necesita **compileSdk 36 / targetSdk 36 / minSdk 24**. En una terminal
+**nueva** (para que tome las variables de entorno):
 
 ```bash
-npm install -g eas-cli
-cd mobile
-eas login                                   # tu cuenta de Expo
+# 1) Aceptar la licencia del SDK de Android (te la muestra y respondes 'y')
+sdkmanager --licenses
+
+# 2) Instalar solo lo necesario
+sdkmanager "platform-tools" "platforms;android-36" "build-tools;36.0.0"
+```
+
+Despues, el APK:
+
+```bash
+cd mobile/android
+./gradlew assembleRelease
+# queda en app/build/outputs/apk/release/
+```
+
+Para instalarlo en un telefono conectado por USB: `adb install <ruta-del-apk>`.
+
+### Camino A (EAS en la nube)
+
+```bash
+eas login                                        # cuenta propia
 eas build --platform android --profile preview
 ```
 
-EAS compila en la nube (no necesita Android SDK local) y al terminar da un link de descarga.
-Antes de compilar, poner la IP real de tu backend en `eas.json` → `preview.env.EXPO_PUBLIC_API_URL`,
-porque un APK instalado en el telefono no puede ver `localhost`.
+`eas.json` ya apunta a `EXPO_PUBLIC_API_URL=http://192.168.100.37:3002`.
 
-Alternativa 100% local (requiere instalar Android Studio + JDK 17):
+### Dos cosas a tener en cuenta
 
-```bash
-cd mobile
-npx expo prebuild --platform android
-cd android && ./gradlew assembleRelease
+**No usar el JDK de Oracle.** Expo/RN piden **JDK 17**; el de Oracle tiene licencia
+restrictiva y suele pedir cuenta para descargar. Acá quedó instalado Temurin (Eclipse),
+que es OpenJDK.
+
+**Cuidado al modificar el PATH.** En PowerShell, `$env:PATH` es el PATH de máquina **+**
+el de usuario. Si escribís eso en el scope User, duplicás todo el PATH de máquina de
+forma permanente. Hay que leer solo el scope User:
+
+```powershell
+$u = [Environment]::GetEnvironmentVariable('PATH','User')
+[Environment]::SetEnvironmentVariable('PATH', "$u;$env:ANDROID_HOME\platform-tools", 'User')
 ```
 
 ---
@@ -228,5 +281,8 @@ cd android && ./gradlew assembleRelease
 | 2.8 — `client/` → `web/` | ✅ con `git mv` (historial preservado) |
 | 3 — Repuntar la web a shared | ✅ duplicados borrados, juego verificado en el browser |
 | 4 — Scaffold mobile (Expo SDK 57) | ✅ 5 pantallas, corre y juega contra el backend real |
-| 5 — APK | ⛔ bloqueado: necesita cuenta de Expo o Android SDK local |
+| 4.5 — Deduplicar React + limpiar Metro | ✅ `expo-doctor` 20/20 |
+| 5 — Toolchain local de Android | ✅ JDK 17 + Gradle 9.3.1 + cmdline-tools + proyecto nativo |
+| 5.1 — Paquetes del SDK | ⛔ falta `sdkmanager --licenses` (acto legal, lo hace una persona) |
+| 5.2 — APK | ⛔ falta: correr `gradlew assembleRelease` (camino B) o `eas login` + build (camino A) |
 | 6 — Proximo | integrar chat + avatar (expo-image-picker) en mobile |
