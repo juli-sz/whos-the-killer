@@ -13,9 +13,11 @@ import type { SocketData } from './types.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const isProd = process.env.NODE_ENV === 'production';
-const clientDist = existsSync(path.resolve(__dirname, '../../client/dist'))
-  ? path.resolve(__dirname, '../../client/dist')
-  : path.resolve(__dirname, '../client/dist');
+// El front compilado vive en web/dist (antes client/dist). Se prueban las dos
+// rutas porque en dev corre desde server/ y en prod desde server/dist/.
+const clientDist = existsSync(path.resolve(__dirname, '../../web/dist'))
+  ? path.resolve(__dirname, '../../web/dist')
+  : path.resolve(__dirname, '../web/dist');
 
 function resolveCorsOrigin(): boolean | string | (string | RegExp)[] {
   const raw = process.env.CLIENT_ORIGIN;
@@ -25,8 +27,18 @@ function resolveCorsOrigin(): boolean | string | (string | RegExp)[] {
   if (isProd) {
     return true;
   }
-  // Incluye el sitio de GitHub Pages para poder probar el front publicado contra este server local
-  return ['http://localhost:5173', 'http://127.0.0.1:5173', 'https://juli-sz.github.io'];
+  // Origenes de desarrollo:
+  //   5173 → Vite (web)
+  //   8081 → Expo dev server (mobile en target web / Expo Go)
+  //   github.io → probar el front publicado contra este backend local
+  // Las apps nativas no aplican CORS, pero Expo en web si.
+  return [
+    'http://localhost:5173',
+    'http://127.0.0.1:5173',
+    'http://localhost:8081',
+    'http://127.0.0.1:8081',
+    'https://juli-sz.github.io'
+  ];
 }
 
 const corsOrigin = resolveCorsOrigin();
@@ -85,5 +97,5 @@ const DEFAULT_PORT = isProd ? 3001 : 3002;
 const PORT = Number(process.env.PORT) || DEFAULT_PORT;
 
 httpServer.listen(PORT, () => {
-  console.log(`Servidor corriendo en el puerto ${PORT}${isProd ? ' (sirviendo el front desde client/dist)' : ''}`);
+  console.log(`Servidor corriendo en el puerto ${PORT}${isProd ? ' (sirviendo el front desde web/dist)' : ''}`);
 });

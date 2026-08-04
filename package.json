@@ -1,8 +1,18 @@
 {
   "name": "wtk-finalboss",
   "private": true,
+  "workspaces": [
+    "web",
+    "shared",
+    "mobile"
+  ],
   "scripts": {
-    "build": "npm run build --prefix client && npm run build --prefix server",
-    "start": "npm run start --prefix server"
+    "dev:web": "npm run dev -w web",
+    "dev:server": "npm run dev --prefix server",
+    "build": "npm run build -w web && npm run build --prefix server",
+    "start": "npm run start --prefix server",
+    "type-check": "npm run type-check -w @wtk/shared && npm run type-check -w web && npm run type-check -w mobile",
+    "check-purity": "npm run check-platform-purity -w @wtk/shared",
+    "dev:mobile": "npm run start -w mobile"
   }
 }
