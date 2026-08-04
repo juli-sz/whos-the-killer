@@ -17,13 +17,16 @@
         "buildType": "apk"
       },
       "env": {
-        "EXPO_PUBLIC_API_URL": "http://192.168.0.10:3002"
+        "EXPO_PUBLIC_API_URL": "http://192.168.100.37:3002"
       }
     },
     "production": {
       "autoIncrement": true,
       "android": {
         "buildType": "app-bundle"
+      },
+      "env": {
+        "EXPO_PUBLIC_API_URL": "http://192.168.100.37:3002"
       }
     }
   },

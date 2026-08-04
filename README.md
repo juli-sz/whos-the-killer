@@ -161,11 +161,22 @@ Notas de diseno:
 ## Backend desde el telefono
 
 `localhost` en un dispositivo es el dispositivo, no tu PC. `mobile/src/platform` resuelve la
-IP de la LAN desde `hostUri` de Expo. Ademas:
+IP de la LAN desde `hostUri` de Expo (por eso Expo Go funciona sin configurar nada).
+
+Estado verificado de esta maquina:
+
+| Chequeo | Resultado |
+|---|---|
+| IP de LAN (Wi-Fi) | `192.168.100.37` — ya puesta en `eas.json` |
+| Backend escuchando | `0.0.0.0:3002` (todas las interfaces, no solo localhost) |
+| `GET http://192.168.100.37:3002/api/health` | responde `ok` |
+| Perfil de red del Wi-Fi | `Public` |
+| Regla de firewall de entrada para Node | existe, perfil `Public` → **coincide** |
 
 - El backend acepta `http://localhost:8081` en CORS (Expo en target web).
-- Para un dispositivo real, exportar `EXPO_PUBLIC_API_URL=http://<ip-de-tu-pc>:3002`.
-- Android bloquea HTTP en claro por defecto en builds de produccion.
+- La IP es DHCP: si cambia, hay que actualizar `eas.json` y recompilar el APK.
+- Android bloquea HTTP en claro en release; para `http://` hay que habilitar
+  `usesCleartextTraffic` (o usar HTTPS).
 
 ---
 
