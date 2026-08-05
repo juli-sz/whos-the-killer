@@ -1,10 +1,10 @@
-name: Deploy client to GitHub Pages
+name: Deploy web to GitHub Pages
 
 on:
   push:
     branches: [main]
     paths:
-      - 'client/**'
+      - 'web/**'
       - 'shared/**'
       - '.github/workflows/deploy-pages.yml'
   workflow_dispatch:
@@ -30,26 +30,27 @@ jobs:
         with:
           node-version: 22
           cache: npm
-          cache-dependency-path: client/package-lock.json
+          # Monorepo con npm workspaces: hay UN solo lockfile, en la raiz.
+          cache-dependency-path: package-lock.json
 
-      - name: Install client dependencies
+      - name: Install workspace dependencies
+        # Desde la raiz: instala web + shared y crea el symlink @wtk/shared.
+        # (Antes corria `npm ci` dentro de la carpeta de la web, que ya no tiene lockfile.)
         run: npm ci
-        working-directory: client
 
-      - name: Build client
+      - name: Build web
         # El sitio se sirve conectado al backend local del usuario (localhost:3002),
         # no a un servidor público — por eso VITE_API_URL/VITE_SOCKET_URL apuntan ahí.
         env:
           GH_PAGES_BASE: /whos-the-killer/
           VITE_API_URL: http://localhost:3002
           VITE_SOCKET_URL: http://localhost:3002
-        run: npm run build
-        working-directory: client
+        run: npm run build -w web
 
       - name: Upload Pages artifact
         uses: actions/upload-pages-artifact@v3
         with:
-          path: client/dist
+          path: web/dist
 
   deploy:
     needs: build

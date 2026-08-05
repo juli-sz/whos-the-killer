@@ -1,0 +1,26 @@
+{
+  "expo": {
+    "name": "Who's the Killer?",
+    "slug": "whos-the-killer",
+    "version": "1.0.0",
+    "orientation": "landscape",
+    "icon": "./assets/icon.png",
+    "userInterfaceStyle": "dark",
+    "ios": {
+      "supportsTablet": true
+    },
+    "android": {
+      "adaptiveIcon": {
+        "backgroundColor": "#2a1a0e",
+        "foregroundImage": "./assets/android-icon-foreground.png",
+        "backgroundImage": "./assets/android-icon-background.png",
+        "monochromeImage": "./assets/android-icon-monochrome.png"
+      },
+      "predictiveBackGestureEnabled": false,
+      "package": "com.julisz.whosthekiller"
+    },
+    "web": {
+      "favicon": "./assets/favicon.png"
+    }
+  }
+}
