@@ -156,7 +156,7 @@ Componentes en `components/` + `components/board/`.
 ```
 screens/     AuthScreen, HomeScreen, LobbyScreen, GameBoardScreen, ProfileScreen
 components/  OvalTable, PlayerSeat, Avatar, TurnTimer, MyHand, SelectionSlots,
-             PlayersList, ChatPanel, GameControls, ModalsOverlay  (barrel en index.ts)
+             PlayersList, ChatPanel, HistoryPanel, ModalsOverlay  (barrel en index.ts)
 context/     AuthProvider, GameProvider
 platform/    adaptadores de puertos
 theme.ts     paleta compartida con la web
@@ -201,13 +201,14 @@ Tipografías web: Cinzel (display) + Lora. Las cartas son naipes con marca de ag
    (necesita resolver lo de `nodenext` primero).
 2. **El server duplica lógica que ya está pura en `shared/src/gameEngine/gameRules.ts`:**
    `shuffleDeck` está en `server/game.ts` y `defaultDeck` en `server/store.ts`.
-3. **`mobile/src/screens/GameScreen.tsx` quedó huérfano** — `RootNavigator` ahora usa
-   `GameBoardScreen`. Se puede borrar.
-4. **Sonido sin implementar** en las dos plataformas (los puertos ya están).
-5. **Subir avatar desde mobile** falta (necesita `expo-image-picker`; el tipo
+3. **Sonido sin implementar** en las dos plataformas (los puertos ya están).
+4. **Subir avatar desde mobile** falta (necesita `expo-image-picker`; el tipo
    `UploadableFile` ya lo contempla).
-6. **Sin tests automatizados.** `gameRules` es puro y tiene `RandomFn` inyectable
+5. **Sin tests automatizados.** `gameRules` es puro y tiene `RandomFn` inyectable
    justamente para poder testearlo.
+6. **El tablero de mobile no se verificó en dispositivo.** `tsc` pasa limpio, pero
+   la mesa ovalada calcula su geometría a partir del contenedor medido en runtime:
+   conviene mirarla en un teléfono real antes de darla por buena.
 
 ---
 
