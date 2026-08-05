@@ -8,7 +8,7 @@ import { GameProvider, useGameContext } from '../context/GameProvider';
 import { AuthScreen } from '../screens/AuthScreen';
 import { HomeScreen } from '../screens/HomeScreen';
 import { LobbyScreen } from '../screens/LobbyScreen';
-import { GameScreen } from '../screens/GameScreen';
+import { GameBoardScreen } from '../screens/GameBoardScreen';
 import { ProfileScreen } from '../screens/ProfileScreen';
 import { theme } from '../theme';
 
@@ -53,8 +53,8 @@ function AuthenticatedStack() {
   return (
     <Stack.Navigator screenOptions={screenOptions}>
       {status === 'playing' ? (
-        <Stack.Screen name="Game" options={{ title: `Mesa ${game.currentRoom?.id ?? ''}` }}>
-          {() => <GameScreen />}
+        <Stack.Screen name="Game" options={{ headerShown: false }}>
+          {() => <GameBoardScreen />}
         </Stack.Screen>
       ) : status === 'waiting' ? (
         <Stack.Screen name="Lobby" options={{ title: 'Sala de espera' }}>

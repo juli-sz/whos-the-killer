@@ -3,7 +3,7 @@
     "name": "Who's the Killer?",
     "slug": "whos-the-killer",
     "version": "1.0.0",
-    "orientation": "portrait",
+    "orientation": "landscape",
     "icon": "./assets/icon.png",
     "userInterfaceStyle": "dark",
     "ios": {
