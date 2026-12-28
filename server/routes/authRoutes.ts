@@ -65,18 +65,34 @@ authRouter.post('/register', async (req, res) => {
     return;
   }
 
-  const user: UserRecord = {
-    id: crypto.randomUUID(),
-    username: cleanUsername,
-    passwordHash: await hashPassword(password),
-    displayName: cleanDisplayName,
-    avatarUrl: null,
-    createdAt: Date.now()
-  };
-  createUser(user);
+  try {
+    const user: UserRecord = {
+      id: crypto.randomUUID(),
+      username: cleanUsername,
+      passwordHash: await hashPassword(password),
+      displayName: cleanDisplayName,
+      avatarUrl: null,
+      createdAt: Date.now()
+    };
+    // Dos registros con el mismo usuario al mismo tiempo pasan el chequeo de
+    // arriba; el UNIQUE de SQLite es el que decide. Lo traducimos a 409.
+    try {
+      createUser(user);
+    } catch (err) {
+      if (err instanceof Error && /UNIQUE/.test(err.message)) {
+        res.status(409).json({ error: 'Ese usuario ya existe' });
+        return;
+      }
+      throw err;
+    }
 
-  const token = signToken({ userId: user.id, username: user.username });
-  res.status(201).json({ token, user: toPublicUser(user) });
+    const token = signToken({ userId: user.id, username: user.username });
+    res.status(201).json({ token, user: toPublicUser(user) });
+  } catch (err) {
+    // Sin esto Express responde HTML y el cliente muestra un error genérico.
+    console.error('[auth] registro fallido:', err);
+    res.status(500).json({ error: 'No se pudo crear la cuenta. Probá de nuevo.' });
+  }
 });
 
 authRouter.post('/login', async (req, res) => {

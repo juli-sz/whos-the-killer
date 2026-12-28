@@ -1,20 +1,20 @@
-@import url('https://fonts.googleapis.com/css2?family=Cinzel:wght@400;600;700;900&family=Lora:ital,wght@0,400;0,500;1,400&display=swap');
+@import url('https://fonts.googleapis.com/css2?family=Anton&family=Space+Grotesk:wght@400;500;700&display=swap');
 @import "tailwindcss";
 
 :root {
   /* Tema "mesa de fieltro" para la pantalla de juego (Table Screen) */
-  --font-display: 'Cinzel', serif;
-  --font-body: 'Lora', serif;
-  --color-felt: #1a3d2b;
-  --color-felt-light: #215236;
-  --color-felt-dark: #112618;
-  --color-gold: #c9a84c;
-  --color-gold-light: #e4c97a;
-  --color-gold-dim: #8a6f2e;
-  --color-mahogany: #2a1a0e;
-  --color-mahogany-light: #3d2610;
+  --font-display: 'Anton', Impact, sans-serif;
+  --font-body: 'Space Grotesk', system-ui, sans-serif;
+  --color-felt: #0e3b4a;
+  --color-felt-light: #145566;
+  --color-felt-dark: #082330;
+  --color-gold: #ffd60a;
+  --color-gold-light: #fff3a0;
+  --color-gold-dim: #e6a700;
+  --color-mahogany: #0b0614;
+  --color-mahogany-light: #1c1030;
   --color-card-back: #1c2e5c;
-  --color-cream: #f5edd8;
+  --color-cream: #f8f5ff;
 
   --text: #6b6375;
   --text-h: #08060d;
@@ -28,8 +28,8 @@
   --shadow:
     rgba(0, 0, 0, 0.1) 0 10px 15px -3px, rgba(0, 0, 0, 0.05) 0 4px 6px -2px;
 
-  --sans: system-ui, 'Segoe UI', Roboto, sans-serif;
-  --heading: system-ui, 'Segoe UI', Roboto, sans-serif;
+  --sans: 'Space Grotesk', system-ui, sans-serif;
+  --heading: 'Anton', Impact, sans-serif;
   --mono: ui-monospace, Consolas, monospace;
 
   font: 18px/145% var(--sans);
@@ -102,6 +102,61 @@
   animation: card-deal 0.4s ease-out backwards;
 }
 
+/* Entrada suave de la pantalla de acceso; sin animación si el usuario lo pide. */
+@media (prefers-reduced-motion: no-preference) {
+  @keyframes auth-rise {
+    from { opacity: 0; transform: translateY(12px); }
+    to { opacity: 1; transform: none; }
+  }
+  .auth-rise {
+    animation: auth-rise 0.5s ease-out both;
+  }
+
+  /* Vista previa del selector de mazos: la caja sube y el abanico se despliega. */
+  @keyframes deck-rise {
+    from { opacity: 0; transform: translateY(24px) scale(0.92); }
+    to { opacity: 1; transform: none; }
+  }
+  @keyframes deck-fan {
+    from { opacity: 0; transform: rotate(-14deg) scale(0.85); }
+    to { opacity: 1; transform: none; }
+  }
+  .anim-deck-rise {
+    animation: deck-rise 0.55s cubic-bezier(0.2, 0.8, 0.2, 1) both;
+  }
+  .anim-deck-fan {
+    animation: deck-fan 0.65s cubic-bezier(0.2, 0.8, 0.2, 1) both;
+  }
+
+  /* Caja 3D: giro lento continuo. */
+  @keyframes box-spin {
+    from { transform: rotateY(0deg); }
+    to { transform: rotateY(360deg); }
+  }
+  .deck3d-spin {
+    animation: box-spin 14s linear infinite;
+  }
+
+  /* Abanico de cartas: se despliega desde la base hasta su ángulo. */
+  @keyframes fan-open {
+    from { opacity: 0; transform: rotate(0deg) translateY(24px) scale(0.9); }
+    to { opacity: 1; transform: rotate(var(--a)) translateY(0) scale(1); }
+  }
+  .deck3d-fan-card {
+    animation: fan-open 0.7s cubic-bezier(0.2, 0.8, 0.2, 1) both;
+  }
+}
+
+/* Sin animación: la caja queda en un ángulo fijo y el abanico ya abierto. */
+.deck3d-tilt {
+  transform: rotateX(-14deg) rotateY(-24deg);
+}
+@media (prefers-reduced-motion: reduce) {
+  .deck3d-fan-card {
+    transform: rotate(var(--a));
+  }
+}
+
 /* ── Table Screen theme (felt table) ──────────────────────────────────── */
 .table-screen {
   font-family: var(--font-body);
@@ -132,7 +187,7 @@
 }
 .game-card .game-card-face {
   background: var(--color-cream);
-  border: 1px solid rgba(201, 168, 76, 0.35);
+  border: 1px solid rgba(255,214,10, 0.35);
   width: 100%;
   height: 100%;
   border-radius: 10px;
@@ -174,10 +229,10 @@
 
 .game-card.is-selectable:hover:not(.is-discarded) {
   transform: translateY(-6px) scale(1.05);
-  box-shadow: 0 14px 28px rgba(0, 0, 0, 0.5), 0 0 16px rgba(201, 168, 76, 0.3);
+  box-shadow: 0 14px 28px rgba(0, 0, 0, 0.5), 0 0 16px rgba(255,214,10, 0.3);
 }
 .game-card.is-selected {
-  box-shadow: 0 0 0 3px var(--color-gold), 0 14px 28px rgba(0, 0, 0, 0.55), 0 0 20px rgba(201, 168, 76, 0.5) !important;
+  box-shadow: 0 0 0 3px var(--color-gold), 0 14px 28px rgba(0, 0, 0, 0.55), 0 0 20px rgba(255,214,10, 0.5) !important;
   transform: translateY(-6px) scale(1.05);
 }
 .game-card.is-discarded {
@@ -195,8 +250,8 @@
 }
 
 @keyframes gold-glow-pulse {
-  0%, 100% { box-shadow: 0 0 12px rgba(201, 168, 76, 0.3); }
-  50% { box-shadow: 0 0 24px rgba(201, 168, 76, 0.6); }
+  0%, 100% { box-shadow: 0 0 12px rgba(255,214,10, 0.3); }
+  50% { box-shadow: 0 0 24px rgba(255,214,10, 0.6); }
 }
 .animate-gold-glow {
   animation: gold-glow-pulse 2s ease-in-out infinite;
@@ -223,7 +278,8 @@ h2 {
 
 h1 {
   font-size: 56px;
-  letter-spacing: -1.68px;
+  letter-spacing: 0.01em;
+  text-transform: uppercase;
   margin: 32px 0;
   @media (max-width: 1024px) {
     font-size: 36px;

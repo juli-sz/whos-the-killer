@@ -30,9 +30,9 @@ export const Drawer: React.FC<DrawerProps> = ({ open, onClose, title, icon, chil
       <div className="fixed inset-0 bg-black/60 z-40" onClick={onClose} />
       <div
         className={`fixed top-0 right-0 h-full w-full max-w-sm z-50 flex flex-col shadow-2xl transition-transform duration-300 ease-out ${isVisible ? 'translate-x-0' : 'translate-x-full'}`}
-        style={{ background: 'var(--color-mahogany)', borderLeft: '2px solid rgba(201,168,76,0.3)' }}
+        style={{ background: 'var(--color-mahogany)', borderLeft: '2px solid rgba(255,214,10,0.3)' }}
       >
-        <div className="flex items-center justify-between px-5 py-4 border-b" style={{ borderColor: 'rgba(201,168,76,0.25)' }}>
+        <div className="flex items-center justify-between px-5 py-4 border-b" style={{ borderColor: 'rgba(255,214,10,0.25)' }}>
           <h3
             className="font-display text-sm uppercase tracking-widest flex items-center gap-2 m-0"
             style={{ color: 'var(--color-gold-light)' }}
@@ -42,7 +42,7 @@ export const Drawer: React.FC<DrawerProps> = ({ open, onClose, title, icon, chil
           <button
             onClick={onClose}
             className="w-8 h-8 rounded-full flex items-center justify-center transition-colors"
-            style={{ background: 'rgba(201,168,76,0.1)', color: 'var(--color-gold-light)' }}
+            style={{ background: 'rgba(255,214,10,0.1)', color: 'var(--color-gold-light)' }}
           >
             ✕
           </button>

@@ -1,6 +1,13 @@
-import React, { useEffect, useRef, useState } from 'react';
-import type { Room, LobbyChatMessage, Card, CardType } from '@wtk/shared';
+import React, { useEffect, useId, useRef, useState, useCallback } from 'react';
+import { createDefaultDeck, type Room, type LobbyChatMessage, type Card, type GameMode } from '@wtk/shared';
 import { Avatar } from './Avatar';
+import { DeckPicker } from './DeckPicker';
+import { BoardPicker } from './BoardPicker';
+import { ModePicker } from './ModePicker';
+
+// Espaciado: escala de 8px (gap-2 = 8, gap-4 = 16, gap-6 = 24, p-6 = 24, mb-8 = 32).
+// Accesibilidad: botones de 44px mínimo, foco visible por teclado, la lista de
+// pasajeros y el chat se anuncian a lectores de pantalla.
 
 interface LobbyProps {
   currentRoom: Room;
@@ -12,13 +19,43 @@ interface LobbyProps {
   setChatDraft: (text: string) => void;
   sendChatMessage: () => void;
   onUpdateDeck: (newDeck: Card[]) => void;
+  onUpdateMode: (mode: GameMode) => void;
   onAddBot: () => void;
   onRemoveBot: (botId: string) => void;
   onKickPlayer: (playerId: string) => void;
 }
 
-const goldText = { color: 'var(--color-gold-light)' } as const;
-const panelStyle = { background: 'rgba(0,0,0,0.35)', border: '1px solid rgba(201,168,76,0.2)' } as const;
+const FOCUS_RING =
+  'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#fff3a0] focus-visible:ring-offset-2 focus-visible:ring-offset-[#0b0614]';
+
+const INPUT_CLASS =
+  'h-11 w-full rounded-xl px-4 text-[15px] font-medium outline-none transition-shadow duration-200 motion-reduce:transition-none placeholder:text-[#8b82a3] focus:shadow-[0_0_0_3px_rgba(255,214,10,0.35)]';
+
+const INPUT_STYLE = {
+  background: 'rgba(0,0,0,0.35)',
+  border: '1px solid rgba(255,214,10,0.3)',
+  color: 'var(--color-cream)'
+} as const;
+
+const GHOST_STYLE = {
+  background: 'rgba(255,214,10,0.12)',
+  color: 'var(--color-gold-light)',
+  border: '1px solid rgba(255,214,10,0.35)'
+} as const;
+
+const PRIMARY_STYLE = {
+  background: 'linear-gradient(135deg, var(--color-gold), var(--color-gold-dim))',
+  color: '#0b0614'
+} as const;
+
+const PANEL_CLASS = 'rounded-2xl p-6';
+const PANEL_STYLE = {
+  background: 'linear-gradient(180deg, rgba(28,16,48,0.85) 0%, rgba(11,6,20,0.9) 100%)',
+  border: '1px solid rgba(255,214,10,0.25)'
+} as const;
+
+const HEADING_STYLE = { color: 'var(--color-gold-light)' } as const;
+const MUTED_TEXT = { color: 'rgba(248,245,255,0.75)' } as const;
 
 export const Lobby: React.FC<LobbyProps> = ({
   currentRoom,
@@ -30,12 +67,27 @@ export const Lobby: React.FC<LobbyProps> = ({
   setChatDraft,
   sendChatMessage,
   onUpdateDeck,
+  onUpdateMode,
   onAddBot,
   onRemoveBot,
   onKickPlayer
 }) => {
-  const [showDeckEditor, setShowDeckEditor] = useState(false);
-  const [localDeck, setLocalDeck] = useState<Card[]>([]);
+  const ids = useId();
+  const [showDeckPicker, setShowDeckPicker] = useState(false);
+  const deckButtonRef = useRef<HTMLButtonElement>(null);
+  const [showBoardPicker, setShowBoardPicker] = useState(false);
+  const [showModePicker, setShowModePicker] = useState(false);
+  const modeButtonRef = useRef<HTMLButtonElement>(null);
+  const closeModePicker = useCallback(() => {
+    setShowModePicker(false);
+    modeButtonRef.current?.focus();
+  }, []);
+  const mode: GameMode = currentRoom.mode ?? 'tablero';
+  const boardButtonRef = useRef<HTMLButtonElement>(null);
+  const closeBoardPicker = useCallback(() => {
+    setShowBoardPicker(false);
+    boardButtonRef.current?.focus();
+  }, []);
 
   // El scroll del chat es cosa del DOM, no del hook compartido.
   const chatEndRef = useRef<HTMLDivElement>(null);
@@ -43,185 +95,176 @@ export const Lobby: React.FC<LobbyProps> = ({
     chatEndRef.current?.scrollIntoView({ behavior: 'smooth' });
   }, [chatMessages]);
 
-  const handleOpenDeckEditor = () => {
-    if (currentRoom.deck) {
-      setLocalDeck([...currentRoom.deck]);
-    }
-    setShowDeckEditor(true);
-  };
+  // Cerrar el selector devuelve el foco al botón que lo abrió.
+  const closeDeckPicker = useCallback(() => {
+    setShowDeckPicker(false);
+    deckButtonRef.current?.focus();
+  }, []);
 
-  const handleSaveDeck = () => {
-    onUpdateDeck(localDeck);
-    setShowDeckEditor(false);
-  };
-
-  const updateCardName = (index: number, newName: string) => {
-    const newDeck = [...localDeck];
-    newDeck[index].name = newName;
-    setLocalDeck(newDeck);
-  };
-
-  const removeCard = (index: number) => {
-    const newDeck = [...localDeck];
-    newDeck.splice(index, 1);
-    setLocalDeck(newDeck);
-  };
-
-  const addCard = (type: CardType) => {
-    setLocalDeck([...localDeck, { name: 'Nueva Carta', type }]);
-  };
-
-  const renderDeckSection = (title: string, type: CardType) => (
-    <div className="rounded-xl p-5 flex flex-col h-full" style={panelStyle}>
-      <div className="flex justify-between items-center border-b pb-3 mb-4" style={{ borderColor: 'rgba(201,168,76,0.2)' }}>
-        <h4 className="font-display font-bold uppercase tracking-wider text-sm" style={goldText}>
-          {title}
-        </h4>
-        <button
-          onClick={() => addCard(type)}
-          className="px-3 py-1.5 rounded-lg text-xs font-bold transition-colors"
-          style={{ background: 'rgba(201,168,76,0.15)', color: 'var(--color-gold-light)', border: '1px solid rgba(201,168,76,0.3)' }}
-        >
-          + Agregar
-        </button>
-      </div>
-
-      <div className="flex flex-col gap-3 overflow-y-auto pr-1 max-h-100">
-        {localDeck.filter(c => c.type === type).length === 0 ? (
-          <p className="text-center text-sm italic py-4" style={{ color: 'rgba(245,237,216,0.4)' }}>No hay cartas en esta categoría.</p>
-        ) : (
-          localDeck.map((card, i) => {
-            if (card.type !== type) return null;
-            return (
-              <div key={i} className="flex gap-2 items-center">
-                <input
-                  type="text"
-                  value={card.name}
-                  onChange={(e) => updateCardName(i, e.target.value)}
-                  aria-label={`Editar nombre de carta de tipo ${type}`}
-                  placeholder="Nombre de la carta"
-                  className="flex-1 p-2.5 rounded-lg outline-none text-sm font-medium transition-all"
-                  style={{ background: 'rgba(0,0,0,0.3)', border: '1px solid rgba(201,168,76,0.25)', color: 'var(--color-cream)' }}
-                />
-                <button
-                  onClick={() => removeCard(i)}
-                  className="p-2.5 rounded-lg transition-colors shrink-0"
-                  style={{ background: 'rgba(176,32,32,0.15)', border: '1px solid rgba(176,32,32,0.3)', color: '#f87171' }}
-                  title="Borrar carta"
-                  aria-label="Borrar carta"
-                >
-                  🗑️
-                </button>
-              </div>
-            );
-          })
-        )}
-      </div>
-    </div>
+  const saveDeck = useCallback(
+    (deck: Card[]) => {
+      onUpdateDeck(deck);
+      closeDeckPicker();
+    },
+    [onUpdateDeck, closeDeckPicker]
   );
+
+  const canAddBot = isTableHost && currentRoom.players.length < 10;
 
   return (
     <div className="table-screen">
-      <div className="max-w-4xl mx-auto p-6">
-        <div className="flex flex-wrap items-baseline justify-between gap-3 mb-6">
-          <h1 className="font-display text-2xl font-black tracking-tight m-0" style={goldText}>🕵️ Who's the Killer?</h1>
-          <span
-            className="font-display text-sm font-bold px-3 py-1 rounded-lg tracking-widest"
-            style={{ background: 'rgba(201,168,76,0.15)', border: '1px solid rgba(201,168,76,0.3)', color: 'var(--color-gold-light)' }}
+      <div className="mx-auto flex max-w-5xl flex-col gap-6 p-6">
+        {/* Encabezado */}
+        <header className="flex flex-wrap items-center justify-between gap-4">
+          <h1 className="font-display text-4xl uppercase leading-none tracking-wide sm:text-5xl" style={HEADING_STYLE}>
+            <span aria-hidden className="mr-2">🕵️</span>
+            Who's the Killer?
+          </h1>
+          <div
+            className="flex flex-col items-end rounded-2xl px-4 py-2"
+            style={{ background: 'rgba(255,214,10,0.12)', border: '1px solid rgba(255,214,10,0.4)' }}
           >
-            MESA: {currentRoom.id}
-          </span>
-        </div>
+            <span className="text-[11px] font-bold uppercase tracking-[0.18em]" style={{ color: 'rgba(255,243,160,0.8)' }}>
+              Código de mesa
+            </span>
+            <span className="font-display text-2xl tracking-[0.2em]" style={HEADING_STYLE}>
+              {currentRoom.id}
+            </span>
+          </div>
+        </header>
 
+        {/* Estado */}
         <p
-          className="mb-6 p-3 rounded-xl text-sm"
-          style={{ background: 'rgba(201,168,76,0.08)', borderLeft: '4px solid var(--color-gold)', color: 'rgba(245,237,216,0.8)' }}
+          role="status"
+          className="flex items-center gap-3 rounded-2xl px-4 py-3 text-[15px]"
+          style={{ background: 'rgba(255,214,10,0.08)', borderLeft: '4px solid var(--color-gold)', ...MUTED_TEXT }}
         >
-          Esperando a que todos los viajeros aborden...
+          <span aria-hidden className="relative flex h-2.5 w-2.5">
+            <span className="absolute inset-0 animate-ping rounded-full opacity-75 motion-reduce:hidden" style={{ background: 'var(--color-gold)' }} />
+            <span className="relative h-2.5 w-2.5 rounded-full" style={{ background: 'var(--color-gold)' }} />
+          </span>
+          Esperando a que todos los viajeros aborden…
         </p>
 
-        <div className="flex flex-wrap gap-6 items-start">
-          <div className="flex-1 min-w-65 rounded-xl p-5" style={panelStyle}>
-            <h3
-              className="font-display text-sm uppercase tracking-widest border-b pb-3 mb-3 flex justify-between items-center"
-              style={{ ...goldText, borderColor: 'rgba(201,168,76,0.2)' }}
-            >
-              Pasajeros
-              {isTableHost && currentRoom.players.length < 10 && (
+        <div className="grid items-start gap-6 md:grid-cols-[minmax(0,1fr)_minmax(0,1.5fr)]">
+          {/* Pasajeros */}
+          <section aria-labelledby={`${ids}-pasajeros`} className={`${PANEL_CLASS} flex flex-col gap-6`} style={PANEL_STYLE}>
+            <div className="flex items-center justify-between gap-4">
+              <h2 id={`${ids}-pasajeros`} className="font-display text-xl uppercase tracking-wide" style={HEADING_STYLE}>
+                Pasajeros
+                <span className="ml-2 text-sm font-bold normal-case tracking-normal" style={MUTED_TEXT}>
+                  ({currentRoom.players.length}/10)
+                </span>
+              </h2>
+              {canAddBot && (
                 <button
+                  type="button"
                   onClick={onAddBot}
-                  className="text-xs px-2.5 py-1.5 rounded-lg transition-colors font-bold flex items-center gap-1 normal-case tracking-normal"
-                  style={{ background: 'rgba(201,168,76,0.12)', color: 'var(--color-gold-light)', border: '1px solid rgba(201,168,76,0.3)' }}
+                  className={`inline-flex min-h-11 items-center gap-2 rounded-xl px-4 text-sm font-bold transition-colors ${FOCUS_RING}`}
+                  style={GHOST_STYLE}
                 >
-                  <span>🤖</span> + Bot
+                  <span aria-hidden>🤖</span> Agregar bot
                 </button>
               )}
-            </h3>
+            </div>
 
-            <ul className="flex flex-col gap-2">
+            <ul className="flex flex-col gap-2" aria-label="Lista de pasajeros">
               {currentRoom.players.map(p => (
-                <li key={p.id} className="flex items-center gap-2 p-2 rounded group" style={{ background: 'rgba(255,255,255,0.03)' }}>
-                  <Avatar avatarUrl={p.avatarUrl} name={p.name} sizeClassName="w-8 h-8" />
-                  <span className="font-medium" style={{ color: 'var(--color-cream)' }}>{p.name}</span>
-                  {p.id === userId && (
-                    <span
-                      className="text-xs px-2 py-0.5 rounded-full font-bold"
-                      style={{ background: 'var(--color-gold)', color: '#1a1a1a' }}
-                    >
-                      Tú
-                    </span>
-                  )}
-                  {p.isHost && <span title="Anfitrión">👑</span>}
-
-                  {!p.connected && !p.isBot && (
-                    <span className="text-xs font-bold ml-auto" style={{ color: '#f87171' }}>🔴 Desconectado</span>
-                  )}
+                <li
+                  key={p.id}
+                  className="flex min-h-14 items-center gap-3 rounded-xl px-3 py-2"
+                  style={{ background: 'rgba(255,255,255,0.04)', border: '1px solid rgba(255,255,255,0.06)' }}
+                >
+                  <Avatar avatarUrl={p.avatarUrl} name={p.name} sizeClassName="w-10 h-10" />
+                  <div className="flex min-w-0 flex-1 flex-wrap items-center gap-2">
+                    <span className="truncate font-semibold" style={{ color: 'var(--color-cream)' }}>{p.name}</span>
+                    {p.id === userId && (
+                      <span className="rounded-full px-2 py-0.5 text-xs font-bold" style={{ background: 'var(--color-gold)', color: '#0b0614' }}>
+                        Tú
+                      </span>
+                    )}
+                    {p.isHost && <span role="img" aria-label="Anfitrión" title="Anfitrión">👑</span>}
+                    {p.isBot && <span className="text-xs font-bold" style={MUTED_TEXT}>Bot</span>}
+                    {!p.connected && !p.isBot && (
+                      <span className="text-xs font-bold" style={{ color: '#fca5a5' }}>● Desconectado</span>
+                    )}
+                  </div>
 
                   {isTableHost && p.id !== userId && (
                     <button
+                      type="button"
                       onClick={() => (p.isBot ? onRemoveBot(p.id) : onKickPlayer(p.id))}
-                      className="ml-auto text-xs p-1.5 rounded transition-colors opacity-0 group-hover:opacity-100 focus:opacity-100"
-                      style={{ background: 'rgba(176,32,32,0.15)', color: '#f87171' }}
-                      title={p.isBot ? 'Eliminar Bot' : 'Expulsar Jugador'}
+                      className={`flex min-h-11 min-w-11 shrink-0 items-center justify-center rounded-xl text-base transition-colors ${FOCUS_RING}`}
+                      style={{ background: 'rgba(248,113,113,0.15)', border: '1px solid rgba(248,113,113,0.4)' }}
+                      title={p.isBot ? 'Eliminar bot' : 'Expulsar jugador'}
+                      aria-label={`${p.isBot ? 'Eliminar bot' : 'Expulsar jugador'} ${p.name}`}
                     >
-                      {p.isBot ? '❌' : '👢'}
+                      <span aria-hidden>{p.isBot ? '❌' : '👢'}</span>
                     </button>
                   )}
                 </li>
               ))}
             </ul>
 
-            {isTableHost && (
-              <div className="flex flex-col gap-3 mt-6">
+            <button
+              type="button"
+              ref={boardButtonRef}
+              onClick={() => setShowBoardPicker(true)}
+              className={`flex min-h-11 w-full items-center justify-center gap-2 rounded-xl text-sm font-bold transition-colors ${FOCUS_RING}`}
+              style={GHOST_STYLE}
+            >
+              <span aria-hidden>🏠</span> Elegir tablero
+            </button>
+
+            {isTableHost ? (
+              <div className="flex flex-col gap-2">
                 <button
-                  onClick={handleOpenDeckEditor}
-                  className="w-full py-2.5 rounded-lg font-bold text-sm transition-colors flex justify-center items-center gap-2"
-                  style={{ background: 'rgba(201,168,76,0.1)', color: 'var(--color-gold-light)', border: '1px solid rgba(201,168,76,0.3)' }}
+                  type="button"
+                  ref={modeButtonRef}
+                  onClick={() => setShowModePicker(true)}
+                  className={`flex min-h-11 w-full items-center justify-center gap-2 rounded-xl text-sm font-bold transition-colors ${FOCUS_RING}`}
+                  style={GHOST_STYLE}
                 >
-                  ⚙️ Personalizar Mazo
+                  <span aria-hidden>{mode === 'tablero' ? '🏠' : '🃏'}</span> Modo: {mode === 'tablero' ? 'Tablero' : 'Cartas'}
                 </button>
                 <button
-                  onClick={onStartGame}
-                  className="w-full py-3 rounded-lg font-bold transition-colors flex justify-center items-center gap-2"
-                  style={{ background: 'linear-gradient(135deg, var(--color-gold), var(--color-gold-dim))', color: '#1a1a1a' }}
+                  type="button"
+                  ref={deckButtonRef}
+                  onClick={() => setShowDeckPicker(true)}
+                  disabled={mode === 'tablero'}
+                  className={`flex min-h-11 w-full items-center justify-center gap-2 rounded-xl text-sm font-bold transition-colors disabled:opacity-50 ${FOCUS_RING}`}
+                  style={GHOST_STYLE}
                 >
-                  ▶️ Iniciar Partida
+                  <span aria-hidden>🃏</span> {mode === 'tablero' ? 'Mazo Cluedo (fijo)' : 'Elegir mazo'}
+                </button>
+                <button
+                  type="button"
+                  onClick={onStartGame}
+                  className={`flex h-12 w-full items-center justify-center gap-2 rounded-xl font-display text-base uppercase tracking-[0.12em] transition-[box-shadow,filter] duration-200 motion-reduce:transition-none hover:brightness-110 hover:shadow-[0_0_28px_rgba(255,214,10,0.55)] ${FOCUS_RING}`}
+                  style={PRIMARY_STYLE}
+                >
+                  <span aria-hidden>▶️</span> Iniciar partida
                 </button>
               </div>
+            ) : (
+              <p className="text-sm" style={MUTED_TEXT}>Solo el anfitrión puede iniciar la partida.</p>
             )}
-          </div>
+          </section>
 
-          <div className="flex-[1.5] min-w-70 flex flex-col rounded-xl overflow-hidden" style={panelStyle}>
-            <div
-              className="px-4 py-3 font-display font-semibold text-sm uppercase tracking-widest"
-              style={{ background: 'rgba(0,0,0,0.25)', color: 'var(--color-gold-light)', borderBottom: '1px solid rgba(201,168,76,0.2)' }}
+          {/* Chat */}
+          <section aria-labelledby={`${ids}-chat`} className="flex min-w-0 flex-col overflow-hidden rounded-2xl" style={PANEL_STYLE}>
+            <h2
+              id={`${ids}-chat`}
+              className="px-6 py-4 font-display text-lg uppercase tracking-wide"
+              style={{ ...HEADING_STYLE, background: 'rgba(0,0,0,0.3)', borderBottom: '1px solid rgba(255,214,10,0.2)' }}
             >
-              💬 Chat de la mesa
-            </div>
-            <div className="h-72 overflow-y-auto p-4 flex flex-col gap-3">
+              <span aria-hidden className="mr-2">💬</span>Chat de la mesa
+            </h2>
+
+            <div role="log" aria-live="polite" aria-relevant="additions" className="flex h-72 flex-col gap-2 overflow-y-auto p-6">
               {chatMessages.length === 0 ? (
-                <p className="m-0 text-sm text-center mt-auto mb-auto" style={{ color: 'rgba(245,237,216,0.4)' }}>
-                  Aún no hay mensajes. ¡Saluda a tu equipo!
+                <p className="m-auto text-center text-sm" style={MUTED_TEXT}>
+                  Aún no hay mensajes. ¡Saludá a tu equipo!
                 </p>
               ) : (
                 chatMessages.map((m, i) => {
@@ -229,99 +272,64 @@ export const Lobby: React.FC<LobbyProps> = ({
                   return (
                     <div
                       key={`${m.ts}-${i}`}
-                      className="max-w-[85%] px-3 py-2 rounded-xl text-[0.95rem]"
+                      className="max-w-[85%] rounded-2xl px-4 py-2 text-[15px]"
                       style={{
                         alignSelf: isMe ? 'flex-end' : 'flex-start',
-                        background: isMe ? 'rgba(201,168,76,0.18)' : 'rgba(255,255,255,0.06)',
+                        background: isMe ? 'rgba(255,214,10,0.2)' : 'rgba(255,255,255,0.07)',
                         color: 'var(--color-cream)'
                       }}
                     >
-                      <div className="text-xs mb-1 font-medium" style={{ color: 'rgba(201,168,76,0.6)' }}>
-                        {m.senderName} {isMe && '(Tú)'}
+                      <div className="mb-1 text-xs font-bold" style={HEADING_STYLE}>
+                        {m.senderName}{isMe && ' (Tú)'}
                       </div>
-                      <div className="whitespace-pre-wrap wrap-break-word">{m.text}</div>
+                      <div className="whitespace-pre-wrap break-words">{m.text}</div>
                     </div>
                   );
                 })
               )}
               <div ref={chatEndRef} />
             </div>
-            <div className="flex gap-2 p-3 border-t" style={{ borderColor: 'rgba(201,168,76,0.2)' }}>
+
+            <form
+              className="flex gap-2 p-4"
+              style={{ borderTop: '1px solid rgba(255,214,10,0.2)' }}
+              onSubmit={e => {
+                e.preventDefault();
+                sendChatMessage();
+              }}
+            >
               <input
                 type="text"
                 value={chatDraft}
-                onChange={(e) => setChatDraft(e.target.value)}
-                onKeyDown={(e) => e.key === 'Enter' && sendChatMessage()}
-                placeholder="Escribe un mensaje…"
+                onChange={e => setChatDraft(e.target.value)}
+                placeholder="Escribí un mensaje…"
                 aria-label="Mensaje del chat"
-                className="flex-1 px-3 py-2.5 rounded-lg text-sm outline-none"
-                style={{ background: 'rgba(0,0,0,0.3)', border: '1px solid rgba(201,168,76,0.25)', color: 'var(--color-cream)' }}
                 maxLength={500}
+                className={`${INPUT_CLASS} flex-1`}
+                style={INPUT_STYLE}
               />
               <button
-                type="button"
-                onClick={sendChatMessage}
-                className="px-5 py-2.5 rounded-lg font-bold text-sm transition-colors"
-                style={{ background: 'var(--color-gold)', color: '#1a1a1a' }}
+                type="submit"
+                className={`inline-flex min-h-11 items-center rounded-xl px-5 text-sm font-bold transition-[filter] hover:brightness-110 ${FOCUS_RING}`}
+                style={{ background: 'var(--color-gold)', color: '#0b0614' }}
               >
                 Enviar
               </button>
-            </div>
-          </div>
+            </form>
+          </section>
         </div>
       </div>
 
-      {showDeckEditor && (
-        <div className="fixed inset-0 bg-black/70 backdrop-blur-sm flex justify-center items-center z-50 p-4">
-          <div
-            className="rounded-2xl w-full max-w-5xl max-h-[90vh] flex flex-col shadow-2xl overflow-hidden"
-            style={{ background: 'var(--color-mahogany-light)', border: '1px solid rgba(201,168,76,0.35)' }}
-          >
-            <div
-              className="px-6 py-4 flex justify-between items-center"
-              style={{ background: 'rgba(0,0,0,0.25)', borderBottom: '1px solid rgba(201,168,76,0.2)' }}
-            >
-              <div>
-                <h2 className="font-display text-2xl font-bold" style={goldText}>⚙️ Personalizar Mazo</h2>
-                <p className="text-sm mt-1" style={{ color: 'rgba(245,237,216,0.6)' }}>
-                  Modifica las cartas a tu gusto. Los cambios solo afectarán a esta mesa.
-                </p>
-              </div>
-              <button
-                onClick={() => setShowDeckEditor(false)}
-                className="w-8 h-8 flex justify-center items-center rounded-full font-bold transition-colors"
-                style={{ background: 'rgba(201,168,76,0.12)', color: 'var(--color-gold-light)' }}
-              >
-                ✕
-              </button>
-            </div>
+      {showBoardPicker && <BoardPicker onClose={closeBoardPicker} />}
 
-            <div className="p-6 overflow-y-auto flex-1">
-              <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-                {renderDeckSection('🕵️ Sospechosos', 'suspect')}
-                {renderDeckSection('🔪 Armas', 'weapon')}
-                {renderDeckSection('📍 Lugares', 'place')}
-              </div>
-            </div>
+      {showModePicker && <ModePicker current={mode} onChoose={onUpdateMode} onClose={closeModePicker} />}
 
-            <div className="px-6 py-4 flex gap-4" style={{ borderTop: '1px solid rgba(201,168,76,0.2)' }}>
-              <button
-                onClick={handleSaveDeck}
-                className="flex-1 py-3 rounded-xl font-bold transition-colors text-lg"
-                style={{ background: 'var(--color-gold)', color: '#1a1a1a' }}
-              >
-                Guardar Mazo
-              </button>
-              <button
-                onClick={() => setShowDeckEditor(false)}
-                className="flex-1 py-3 rounded-xl font-bold transition-colors text-lg"
-                style={{ background: 'rgba(201,168,76,0.1)', color: 'var(--color-gold-light)', border: '1px solid rgba(201,168,76,0.3)' }}
-              >
-                Cancelar
-              </button>
-            </div>
-          </div>
-        </div>
+      {showDeckPicker && (
+        <DeckPicker
+          initialDeck={currentRoom.deck?.length ? currentRoom.deck : createDefaultDeck()}
+          onSave={saveDeck}
+          onClose={closeDeckPicker}
+        />
       )}
     </div>
   );

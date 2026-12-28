@@ -37,14 +37,32 @@ export const GameCard: React.FC<GameCardProps> = ({ card, size = 'md', discarded
       title={discarded ? `${card.name} (descartado)` : card.name}
     >
       <div className="game-card-face">
-        <div className="game-card-index" style={{ color: theme.color, fontSize: dims.index }}>
-          {theme.icon}
-        </div>
-
-        <span className="game-card-watermark" style={{ color: theme.color, fontSize: dims.watermark }}>
-          {theme.icon}
-        </span>
-        <span className="font-display game-card-name" style={{ color: theme.color, fontSize: dims.name }}>
+        {card.image ? (
+          // Con imagen propia, esta reemplaza el ícono de fondo: el título queda sobre una banda para leerse.
+          <img
+            src={card.image}
+            alt=""
+            aria-hidden
+            className="absolute inset-0 h-full w-full rounded-[inherit] object-cover"
+          />
+        ) : (
+          <>
+            <div className="game-card-index" style={{ color: theme.color, fontSize: dims.index }}>
+              {theme.icon}
+            </div>
+            <span className="game-card-watermark" style={{ color: theme.color, fontSize: dims.watermark }}>
+              {theme.icon}
+            </span>
+          </>
+        )}
+        <span
+          className="font-display game-card-name"
+          style={
+            card.image
+              ? { color: '#fff', fontSize: dims.name, background: 'rgba(11,6,20,0.78)', padding: '2px 4px', borderRadius: 4 }
+              : { color: theme.color, fontSize: dims.name }
+          }
+        >
           {card.name}
         </span>
 

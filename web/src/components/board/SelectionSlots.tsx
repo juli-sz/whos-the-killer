@@ -34,9 +34,9 @@ export const SelectionSlots: React.FC<SelectionSlotsProps> = ({
     return (
       <div
         className="flex-1 flex items-center justify-center rounded-2xl border-2 border-dashed"
-        style={{ borderColor: 'rgba(201,168,76,0.25)', minHeight: 138 }}
+        style={{ borderColor: 'rgba(255,214,10,0.25)', minHeight: 138 }}
       >
-        <span className="font-display text-xs uppercase tracking-widest" style={{ color: 'rgba(201,168,76,0.5)' }}>
+        <span className="font-display text-xs uppercase tracking-widest" style={{ color: 'rgba(255,214,10,0.5)' }}>
           Espera tu turno para acusar
         </span>
       </div>
@@ -70,7 +70,7 @@ export const SelectionSlots: React.FC<SelectionSlotsProps> = ({
                 style={{
                   width: 84,
                   height: 118,
-                  borderColor: chosenCard ? 'var(--color-gold)' : 'rgba(201,168,76,0.3)',
+                  borderColor: chosenCard ? 'var(--color-gold)' : 'rgba(255,214,10,0.3)',
                   background: chosenCard ? 'transparent' : 'rgba(0,0,0,0.25)'
                 }}
               >
@@ -79,7 +79,7 @@ export const SelectionSlots: React.FC<SelectionSlotsProps> = ({
                 ) : (
                   <>
                     <span style={{ fontSize: 22 }}>{slot.icon}</span>
-                    <span className="font-display text-[10px] mt-1 uppercase tracking-widest" style={{ color: 'rgba(201,168,76,0.6)' }}>
+                    <span className="font-display text-[10px] mt-1 uppercase tracking-widest" style={{ color: 'rgba(255,214,10,0.6)' }}>
                       {slot.label}
                     </span>
                   </>
@@ -91,7 +91,7 @@ export const SelectionSlots: React.FC<SelectionSlotsProps> = ({
                   <div className="fixed inset-0 z-20" onClick={() => setOpenType(null)} />
                   <div
                     className="absolute z-30 bottom-full mb-2 left-0 p-3 rounded-xl shadow-2xl grid grid-cols-3 gap-2 max-h-64 overflow-y-auto"
-                    style={{ background: 'var(--color-mahogany-light)', border: '1px solid rgba(201,168,76,0.35)', width: 260 }}
+                    style={{ background: 'var(--color-mahogany-light)', border: '1px solid rgba(255,214,10,0.35)', width: 260 }}
                   >
                     {deck
                       .filter(c => c.type === slot.type && !myCards.some(mc => mc.name === c.name))
@@ -119,9 +119,9 @@ export const SelectionSlots: React.FC<SelectionSlotsProps> = ({
         onClick={onConfirm}
         className="mt-auto self-start px-6 py-2.5 rounded-lg font-display text-xs font-bold uppercase tracking-widest transition-all disabled:opacity-40 disabled:cursor-not-allowed"
         style={{
-          background: allFilled ? 'linear-gradient(135deg, var(--color-gold), var(--color-gold-dim))' : 'rgba(201,168,76,0.15)',
-          color: allFilled ? '#1a1a1a' : 'rgba(201,168,76,0.5)',
-          boxShadow: allFilled ? '0 4px 16px rgba(201,168,76,0.4)' : 'none'
+          background: allFilled ? 'linear-gradient(135deg, var(--color-gold), var(--color-gold-dim))' : 'rgba(255,214,10,0.15)',
+          color: allFilled ? '#1a1a1a' : 'rgba(255,214,10,0.5)',
+          boxShadow: allFilled ? '0 4px 16px rgba(255,214,10,0.4)' : 'none'
         }}
       >
         🔎 Acusar

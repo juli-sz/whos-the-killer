@@ -37,6 +37,11 @@ export const MIN_CARDS_PER_TYPE = 2;
 
 export const MAX_CHAT_LENGTH = 500;
 
+/** Tope de una imagen de carta ya comprimida (data URL). Mantiene el mazo bajo el límite de socket.io (1 MB). */
+export const MAX_CARD_IMAGE_CHARS = 120_000;
+/** Lado máximo, en píxeles, al que se reduce la imagen antes de codificarla. */
+export const CARD_IMAGE_MAX_SIDE = 240;
+
 /** Mensajes que se guardan en memoria del cliente. */
 export const CHAT_HISTORY_LIMIT = 200;
 

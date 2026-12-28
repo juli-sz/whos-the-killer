@@ -2,6 +2,7 @@ import React from 'react';
 import type { AccusationStarted, Player } from '@wtk/shared';
 import { PlayerSeat } from './PlayerSeat';
 import { TurnTimer } from './TurnTimer';
+import { getTablero } from '../tableros';
 
 interface OvalTableProps {
   players: Player[];
@@ -29,8 +30,9 @@ export const OvalTable: React.FC<OvalTableProps> = ({
       <div
         className="felt-surface absolute inset-[13%] rounded-[50%] shadow-2xl flex flex-col items-center justify-center gap-2"
         style={{
+          background: getTablero().surface,
           border: '8px solid var(--color-mahogany-light)',
-          boxShadow: 'inset 0 0 60px rgba(0,0,0,0.5), 0 0 0 3px rgba(201,168,76,0.2), 0 8px 32px rgba(0,0,0,0.6)'
+          boxShadow: 'inset 0 0 60px rgba(0,0,0,0.5), 0 0 0 3px rgba(255,214,10,0.2), 0 8px 32px rgba(0,0,0,0.6)'
         }}
       >
         <TurnTimer remainingMs={turnRemainingMs} totalMs={turnDurationMs} size={72} />

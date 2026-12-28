@@ -23,6 +23,7 @@ import type {
   Card,
   CardChoicePrompt,
   ClientConfig,
+  GameMode,
   KeyValueStorage,
   LobbyChatMessage,
   Room,
@@ -385,6 +386,27 @@ export function useGame({
     [currentRoom]
   );
 
+  // ── Movimiento en el tablero ──────────────────────────────────────────────
+  const handleRollDice = useCallback(() => emitRoomEvent('rollDice'), [emitRoomEvent]);
+
+  /** Solo el anfitrión, en el lobby: cambia entre modo cartas y modo tablero. */
+  const handleUpdateMode = useCallback(
+    (mode: GameMode) => {
+      const socket = socketRef.current;
+      if (socket && currentRoom) socket.emit('updateMode', { roomId: currentRoom.id, mode });
+    },
+    [currentRoom]
+  );
+  const handleUsePassage = useCallback(() => emitRoomEvent('usePassage'), [emitRoomEvent]);
+
+  const handleMovePawn = useCallback(
+    (target: string) => {
+      const socket = socketRef.current;
+      if (socket && currentRoom) socket.emit('movePawn', { roomId: currentRoom.id, target });
+    },
+    [currentRoom]
+  );
+
   const handleAddBot = useCallback(() => emitRoomEvent('addBot'), [emitRoomEvent]);
 
   const handleRemoveBot = useCallback(
@@ -447,6 +469,10 @@ export function useGame({
     handleRestartGame,
     handleReturnToLobby,
     handleUpdateDeck,
+    handleRollDice,
+    handleUpdateMode,
+    handleMovePawn,
+    handleUsePassage,
     handleAddBot,
     handleRemoveBot,
     handleKickPlayer

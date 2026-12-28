@@ -1,13 +1,35 @@
 import { Server, Socket, type DefaultEventsMap } from 'socket.io';
 import { rooms, defaultDeck } from './store.js';
-import { dealAndBroadcastGame, buildSafeRoomInfo } from './game.js';
+import { dealAndBroadcastGame, buildSafeRoomInfo, freshMovement } from './game.js';
 import type { Card, Player, Room, SocketData } from './types.js';
 import { TURN_DURATION_MS } from './types.js';
+import { passageTarget, reachableFrom, roomKey, ROOMS, parseKey } from './board.js';
 
 type GameServer = Server<DefaultEventsMap, DefaultEventsMap, DefaultEventsMap, SocketData>;
 type GameSocket = Socket<DefaultEventsMap, DefaultEventsMap, DefaultEventsMap, SocketData>;
 
 const DISPROVE_CHOICE_TIMEOUT_MS = 20_000;
+// Mismo tope que MAX_CARD_IMAGE_CHARS de shared/ (el server no importa de shared, ver CLAUDE.md §1).
+const MAX_CARD_IMAGE_CHARS = 120_000;
+const CARD_TYPE_VALUES: readonly string[] = ['suspect', 'weapon', 'place'];
+
+// Un mazo viene del cliente: se descarta todo campo que no sea nombre, tipo o
+// imagen válida, así un cliente no puede colar datos arbitrarios en la mesa.
+function sanitizeDeck(raw: unknown): Card[] {
+  if (!Array.isArray(raw)) return [];
+  return raw.flatMap((item): Card[] => {
+    if (!item || typeof item !== 'object') return [];
+    const { name, type, image } = item as Record<string, unknown>;
+    if (typeof name !== 'string' || typeof type !== 'string' || !CARD_TYPE_VALUES.includes(type)) return [];
+    const card: Card = { name: name.slice(0, 32), type: type as Card['type'] };
+    if (typeof image === 'string' && image.startsWith('data:image/') && image.length <= MAX_CARD_IMAGE_CHARS) {
+      card.image = image;
+    }
+    return [card];
+  });
+}
+const BOT_ROLL_DELAY_MS = 1000;
+const BOT_END_DELAY_MS = 2000;
 
 interface DisproveInfo {
   accuserSocketId: string;
@@ -35,19 +57,84 @@ function clearPendingDisprove(roomId: string) {
   }
 }
 
-// FUNCIÓN AUXILIAR: Pasa el turno, y si cae en un bot, lo auto-pasa después de 2 segundos
+/** Envía la mesa a todos sin datos secretos (ver buildSafeRoomInfo). */
+function emitRoom(io: GameServer, roomId: string, room: Room) {
+  io.to(roomId).emit("roomUpdated", buildSafeRoomInfo(room));
+}
+
+/** Turno actual: quién juega y si sigue siendo el mismo que se programó. */
+function isStillTurnOf(room: Room, playerId: string): boolean {
+  return room.status === 'playing' && room.players[room.turnIndex]?.id === playerId;
+}
+
+/** Claves de las casillas ocupadas por peones de otros jugadores: bloquean el paso. */
+function occupiedBy(room: Room, playerId: string): Set<string> {
+  const out = new Set<string>();
+  for (const [id, key] of Object.entries(room.pawns)) {
+    if (id !== playerId && key.startsWith('c:')) out.add(key);
+  }
+  return out;
+}
+
+/** Tira los dos dados (suma) y calcula los destinos. Lo usan jugadores y bots. */
+function rollFor(room: Room, playerId: string): number | null {
+  const pawn = room.pawns[playerId];
+  if (!pawn) return null;
+  const roll = 1 + Math.floor(Math.random() * 6) + 1 + Math.floor(Math.random() * 6);
+  const reachable = reachableFrom(pawn, roll, occupiedBy(room, playerId));
+  // Sin ningún camino de ese largo no hay qué elegir: el movimiento queda hecho
+  // (conservando el número, para avisar) y el turno no se traba.
+  room.movement = { phase: reachable.length > 0 ? 'move' : 'done', roll, reachable };
+  return roll;
+}
+
+/** Mueve el peón y cierra la parte de movimiento del turno. */
+function placePawn(room: Room, playerId: string, target: string) {
+  room.pawns[playerId] = target;
+  room.movement = { phase: 'done', roll: null, reachable: [] };
+}
+
+// Turno de un bot: tira, se mueve (a un destino al azar, con pasadizo a veces) y pasa.
+function scheduleBotTurn(io: GameServer, roomId: string, room: Room, botId: string) {
+  setTimeout(() => {
+    if (!isStillTurnOf(room, botId)) return;
+    if (room.mode === 'cartas') {
+      // Sin tablero el bot solo pasa su turno.
+      setTimeout(() => {
+        if (isStillTurnOf(room, botId)) advanceTurnAndHandleBots(io, roomId, room);
+      }, BOT_END_DELAY_MS);
+      return;
+    }
+    const pawn = room.pawns[botId];
+    const useSecret = room.movement.phase === 'roll' && pawn !== undefined && passageTarget(pawn) !== null && Math.random() < 0.5;
+    if (useSecret && pawn) {
+      const target = passageTarget(pawn)!;
+      placePawn(room, botId, roomKey(target));
+    } else {
+      const roll = rollFor(room, botId);
+      const options = room.movement.reachable;
+      if (roll !== null && options.length > 0) {
+        placePawn(room, botId, options[Math.floor(Math.random() * options.length)]!);
+      }
+    }
+    emitRoom(io, roomId, room);
+
+    setTimeout(() => {
+      if (isStillTurnOf(room, botId)) advanceTurnAndHandleBots(io, roomId, room);
+    }, BOT_END_DELAY_MS);
+  }, BOT_ROLL_DELAY_MS);
+}
+
+// FUNCIÓN AUXILIAR: Pasa el turno, y si cae en un bot, el bot juega solo
 function advanceTurnAndHandleBots(io: GameServer, roomId: string, room: Room) {
   room.turnIndex = (room.turnIndex + 1) % room.players.length;
   room.turnStartedAt = Date.now();
-  io.to(roomId).emit("roomUpdated", room);
+  room.movement = freshMovement(room);
+  emitRoom(io, roomId, room);
 
   const currentPlayer = room.players[room.turnIndex];
   if (currentPlayer?.isBot) {
-    setTimeout(() => {
-      if (room.status === 'playing' && room.players[room.turnIndex]?.id === currentPlayer.id) {
-        advanceTurnAndHandleBots(io, roomId, room);
-      }
-    }, 2000);
+    scheduleBotTurn(io, roomId, room, currentPlayer.id);
   }
 }
 
@@ -97,17 +184,20 @@ export function registerSocketHandlers(io: GameServer, socket: GameSocket) {
 
     rooms[roomId] = {
       id: roomId,
+      mode: 'tablero',
       players: [newPlayer],
       status: 'waiting',
       turnIndex: 0,
       startingTurnIndex: -1,
       deck: [...defaultDeck],
       turnStartedAt: 0,
-      turnDurationMs: TURN_DURATION_MS
+      turnDurationMs: TURN_DURATION_MS,
+      pawns: {},
+      movement: { phase: 'roll', roll: null, reachable: [] }
     };
 
     socket.join(roomId);
-    callback({ room: rooms[roomId], userId: account.id });
+    callback({ room: buildSafeRoomInfo(rooms[roomId]!), userId: account.id });
     console.log(`${newPlayer.name} creó la mesa ${roomId}`);
   });
 
@@ -130,9 +220,9 @@ export function registerSocketHandlers(io: GameServer, socket: GameSocket) {
         socket.emit("gameStarted", { room: safeRoomInfo, myCards: existingPlayer.cards });
       }
 
-      io.to(roomId).emit("roomUpdated", room);
+      emitRoom(io, roomId, room);
       console.log(`${existingPlayer.name} se RECONECTÓ a la mesa ${roomId}`);
-      return callback({ room, userId: existingPlayer.id });
+      return callback({ room: buildSafeRoomInfo(room), userId: existingPlayer.id });
     }
 
     if (room.status !== 'waiting') return callback({ error: "La partida ya empezó." });
@@ -150,15 +240,15 @@ export function registerSocketHandlers(io: GameServer, socket: GameSocket) {
     room.players.push(newPlayer);
     socket.join(roomId);
 
-    io.to(roomId).emit("roomUpdated", room);
-    callback({ room, userId: newPlayer.id });
+    emitRoom(io, roomId, room);
+    callback({ room: buildSafeRoomInfo(room), userId: newPlayer.id });
     console.log(`${newPlayer.name} se unió a la mesa ${roomId}`);
   });
 
   // 3. GESTIÓN DE BOTS
   socket.on("addBot", (roomId) => {
     const room = rooms[roomId];
-    if (room && room.status === 'waiting' && room.players.length < 10) { 
+    if (room && room.status === 'waiting' && room.players.length < 10) {
       const player = room.players.find(p => p.socketId === socket.id);
       if (player && player.isHost) {
         const botCount = room.players.filter(p => p.isBot).length;
@@ -172,7 +262,7 @@ export function registerSocketHandlers(io: GameServer, socket: GameSocket) {
           isBot: true
         };
         room.players.push(newBot);
-        io.to(roomId).emit("roomUpdated", room);
+        emitRoom(io, roomId, room);
       }
     }
   });
@@ -183,7 +273,7 @@ export function registerSocketHandlers(io: GameServer, socket: GameSocket) {
       const player = room.players.find(p => p.socketId === socket.id);
       if (player && player.isHost) {
         room.players = room.players.filter(p => p.id !== botId);
-        io.to(roomId).emit("roomUpdated", room);
+        emitRoom(io, roomId, room);
       }
     }
   });
@@ -193,14 +283,14 @@ export function registerSocketHandlers(io: GameServer, socket: GameSocket) {
     const room = rooms[roomId];
     if (room && room.status === 'waiting') {
       const requester = room.players.find(p => p.socketId === socket.id);
-      
+
       if (requester && requester.isHost && requester.id !== playerId) {
         const playerToKick = room.players.find(p => p.id === playerId);
-        
+
         if (playerToKick && !playerToKick.isBot) {
           // A) Lo borramos de la lista de la mesa
           room.players = room.players.filter(p => p.id !== playerId);
-          
+
           // B) Buscamos su conexión física de red (Socket) y la obligamos a abandonar el canal
           const targetSocket = io.sockets.sockets.get(playerToKick.socketId);
           if (targetSocket) {
@@ -209,9 +299,9 @@ export function registerSocketHandlers(io: GameServer, socket: GameSocket) {
 
           // C) Le mandamos el mensaje personal de expulsión
           io.to(playerToKick.socketId).emit("kicked", { message: "Has sido expulsado de la mesa por el anfitrión." });
-          
+
           // D) Actualizamos la mesa para los que quedaron adentro
-          io.to(roomId).emit("roomUpdated", room);
+          emitRoom(io, roomId, room);
         }
       }
     }
@@ -229,7 +319,7 @@ export function registerSocketHandlers(io: GameServer, socket: GameSocket) {
     if (!trimmed) return;
 
     io.to(roomId).emit("lobbyChatMessage", {
-      senderId: player.id, 
+      senderId: player.id,
       senderName: player.name,
       text: trimmed,
       ts: Date.now()
@@ -243,12 +333,12 @@ export function registerSocketHandlers(io: GameServer, socket: GameSocket) {
       const room = rooms[roomId];
       if (!room) continue;
       const player = room.players.find(p => p.socketId === socket.id);
-      
+
       if (player) {
         player.connected = false;
         console.log(`${player.name} perdió la conexión en la mesa ${roomId}`);
-        io.to(roomId).emit("roomUpdated", room);
-        break; 
+        emitRoom(io, roomId, room);
+        break;
       }
     }
   });
@@ -259,8 +349,8 @@ export function registerSocketHandlers(io: GameServer, socket: GameSocket) {
     if (room && room.status === 'waiting') {
       const player = room.players.find(p => p.socketId === socket.id);
       if (player && player.isHost) {
-        room.deck = newDeck;
-        io.to(roomId).emit("roomUpdated", room);
+        room.deck = sanitizeDeck(newDeck);
+        emitRoom(io, roomId, room);
         console.log(`Mazo actualizado en mesa ${roomId}`);
       }
     }
@@ -280,11 +370,7 @@ export function registerSocketHandlers(io: GameServer, socket: GameSocket) {
 
         const startingPlayer = room.players[room.turnIndex];
         if (startingPlayer?.isBot) {
-          setTimeout(() => {
-            if (room.status === 'playing' && room.players[room.turnIndex]?.id === startingPlayer.id) {
-              advanceTurnAndHandleBots(io, roomId, room);
-            }
-          }, 2000);
+          scheduleBotTurn(io, roomId, room, startingPlayer.id);
         }
       }
     }
@@ -303,11 +389,7 @@ export function registerSocketHandlers(io: GameServer, socket: GameSocket) {
 
         const startingPlayer = room.players[room.turnIndex];
         if (startingPlayer?.isBot) {
-          setTimeout(() => {
-            if (room.status === 'playing' && room.players[room.turnIndex]?.id === startingPlayer.id) {
-              advanceTurnAndHandleBots(io, roomId, room);
-            }
-          }, 2000);
+          scheduleBotTurn(io, roomId, room, startingPlayer.id);
         }
       }
     }
@@ -322,11 +404,13 @@ export function registerSocketHandlers(io: GameServer, socket: GameSocket) {
         clearPendingDisprove(roomId);
         room.status = 'waiting';
         delete room.envelope;
+        room.pawns = {};
+        room.movement = freshMovement(room);
         room.startingTurnIndex = (room.startingTurnIndex + 1) % room.players.length;
         room.turnIndex = room.startingTurnIndex;
-        
+
         room.players.forEach(p => p.cards = []);
-        io.to(roomId).emit("roomUpdated", room);
+        emitRoom(io, roomId, room);
       }
     }
   });
@@ -342,7 +426,60 @@ export function registerSocketHandlers(io: GameServer, socket: GameSocket) {
     }
   });
 
-  // 12. HACER ACUSACIÓN / SUGERENCIA
+  // 11b. ELEGIR MODO DE JUEGO (solo anfitrión, en el lobby)
+  socket.on("updateMode", ({ roomId, mode }: { roomId: string; mode: 'cartas' | 'tablero' }) => {
+    const room = rooms[roomId];
+    if (!room || room.status !== 'waiting') return;
+    const player = room.players.find(p => p.socketId === socket.id);
+    if (!player || !player.isHost) return;
+    if (mode !== 'cartas' && mode !== 'tablero') return;
+
+    room.mode = mode;
+    emitRoom(io, roomId, room);
+  });
+
+  // 12. TIRAR EL DADO (solo el jugador del turno, antes de moverse)
+  socket.on("rollDice", (roomId: string) => {
+    const room = rooms[roomId];
+    if (!room || room.status !== 'playing' || room.mode !== 'tablero') return;
+    const current = room.players[room.turnIndex];
+    if (!current || current.socketId !== socket.id) return;
+    if (room.movement.phase !== 'roll') return;
+
+    if (rollFor(room, current.id) === null) return;
+    emitRoom(io, roomId, room);
+  });
+
+  // 13. MOVER EL PEÓN A UN DESTINO ALCANZABLE CON EL DADO
+  socket.on("movePawn", ({ roomId, target }: { roomId: string; target: string }) => {
+    const room = rooms[roomId];
+    if (!room || room.status !== 'playing' || room.mode !== 'tablero') return;
+    const current = room.players[room.turnIndex];
+    if (!current || current.socketId !== socket.id) return;
+    if (room.movement.phase !== 'move') return;
+    if (!room.movement.reachable.includes(target)) return;
+
+    placePawn(room, current.id, target);
+    emitRoom(io, roomId, room);
+  });
+
+  // 14. USAR EL PASADIZO (en vez de tirar el dado, desde una sala con pasadizo)
+  socket.on("usePassage", (roomId: string) => {
+    const room = rooms[roomId];
+    if (!room || room.status !== 'playing' || room.mode !== 'tablero') return;
+    const current = room.players[room.turnIndex];
+    if (!current || current.socketId !== socket.id) return;
+    if (room.movement.phase !== 'roll') return;
+
+    const pawn = room.pawns[current.id];
+    const target = pawn ? passageTarget(pawn) : null;
+    if (!target) return;
+
+    placePawn(room, current.id, roomKey(target));
+    emitRoom(io, roomId, room);
+  });
+
+  // 15. HACER ACUSACIÓN / SUGERENCIA
   socket.on("makeAccusation", ({ roomId, suspect, weapon, place }) => {
     const room = rooms[roomId];
     if (!room || room.status !== "playing") return;
@@ -355,6 +492,23 @@ export function registerSocketHandlers(io: GameServer, socket: GameSocket) {
 
     const accuser = room.players[accuserIndex];
     if (!accuser) return;
+
+    // En modo tablero la deducción se hace desde la sala donde está el peón,
+    // y el lugar es esa sala (manual F6420, paso 2).
+    if (room.mode === 'tablero') {
+      const pawn = room.pawns[accuser.id];
+      const pos = pawn ? parseKey(pawn) : null;
+      const here = pos?.kind === 'room' ? ROOMS.find(r => r.id === pos.id) : undefined;
+      if (!here || place !== here.name) {
+        io.to(socket.id).emit("accusationResult", {
+          message: here
+            ? `Para deducir tenés que nombrar la sala donde estás: ${here.name}.`
+            : "Para deducir tenés que estar dentro de una sala.",
+          victorious: false
+        });
+        return;
+      }
+    }
 
     // Aviso inmediato para que todos vean el globo de acusación sobre el avatar del jugador
     io.to(roomId).emit("accusationStarted", {
@@ -421,7 +575,7 @@ export function registerSocketHandlers(io: GameServer, socket: GameSocket) {
         resolveDisprove(io, room, roomId, { ...pendingBase, options: matches }, cardShown);
       }
     } else {
-      if (room.envelope && room.envelope.suspect.name === suspect && 
+      if (room.envelope && room.envelope.suspect.name === suspect &&
           room.envelope.weapon.name === weapon && room.envelope.place.name === place) {
         if (accuser) {
           io.to(socket.id).emit("accusationResult", {
@@ -450,7 +604,7 @@ export function registerSocketHandlers(io: GameServer, socket: GameSocket) {
     }
   });
 
-  // 13. ELEGIR QUÉ CARTA MOSTRAR (cuando quien desmiente tiene más de una que coincide)
+  // 16. ELEGIR QUÉ CARTA MOSTRAR (cuando quien desmiente tiene más de una que coincide)
   socket.on("cardChosen", ({ roomId, cardName }: { roomId: string; cardName: string }) => {
     const room = rooms[roomId];
     if (!room) return;
