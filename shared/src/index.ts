@@ -30,6 +30,7 @@ export type {
   LobbyChatMessage,
   Mark,
   MovementState,
+  StepDirection,
   NotebookMarks,
   Player,
   Room,

@@ -106,9 +106,9 @@ Vive en **dos** lugares que deben coincidir exactamente:
 `server/socketHandlers.ts` ↔ `shared/src/hooks/useGame.ts`.
 Renombrar un evento obliga a tocar los dos.
 
-**El cliente emite (17):** `createRoom`, `joinRoom`, `startGame`, `nextTurn`,
+**El cliente emite (18):** `createRoom`, `joinRoom`, `startGame`, `nextTurn`,
 `restartGame`, `returnToLobby`, `makeAccusation`, `cardChosen`, `lobbyChat`,
-`updateDeck`, `updateMode`, `addBot`, `removeBot`, `kickPlayer`, `rollDice`, `movePawn`, `usePassage`
+`updateDeck`, `updateMode`, `addBot`, `removeBot`, `kickPlayer`, `rollDice`, `movePawn`, `stepPawn`, `usePassage`
 
 **El cliente escucha (11):** `connect`, `disconnect`, `connect_error`, `roomUpdated`,
 `gameStarted`, `lobbyChatMessage`, `accusationStarted`, `accusationResult`,
@@ -132,6 +132,13 @@ pasos. Turno: `rollDice` (2 d6) → `movePawn` a un destino de `movement.reachab
 juegan solos. Los destinos los calcula **solo el server**.
 Al pasillo se llega con el número **exacto** del dado (sin repetir casillas); a una sala
 se puede entrar aunque sobren pasos, y entrar termina el movimiento.
+También se puede caminar de a una casilla con flechas/WASD (`stepPawn`). **Dentro de una
+sala no se camina**: solo se sale por una puerta o se usa el pasadizo. Si el turno
+termina a mitad de camino, el peón vuelve al origen.
+
+**Sala de acusación** (centro, código `J`, no es una carta): desde una sala común solo
+se *pregunta* (nunca gana). La acusación final se hace ahí: acierta y gana; si falla,
+queda en `room.eliminated` (no juega turnos, sigue desmintiendo).
 
 ### Flujo de una acusación
 1. Cliente → `makeAccusation { roomId, suspect, weapon, place }`

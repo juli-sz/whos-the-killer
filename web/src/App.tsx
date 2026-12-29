@@ -40,6 +40,7 @@ function AuthenticatedApp({ token, user, onLogout, onUploadAvatar }: Authenticat
         onNextTurn={game.handleNextTurn}
         onRollDice={game.handleRollDice}
         onMovePawn={game.handleMovePawn}
+        onStepPawn={game.handleStepPawn}
         onUsePassage={game.handleUsePassage}
         showWinnerModal={game.showWinnerModal}
         winnerName={game.winnerName}

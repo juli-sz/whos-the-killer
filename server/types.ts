@@ -27,6 +27,9 @@ export interface MovementState {
   phase: 'roll' | 'move' | 'done';
   roll: number | null;
   reachable: string[];
+  /** Caminando paso a paso: pasos que faltan y posiciones ya pisadas. */
+  left?: number;
+  path?: string[];
 }
 
 /** 'cartas': sin tablero, deducciones con las cartas. 'tablero': peones, dados y deducción desde una sala. */
@@ -46,6 +49,8 @@ export interface Room {
   /** Posición de cada peón, por id de jugador (ver server/board.ts). */
   pawns: Record<string, string>;
   movement: MovementState;
+  /** Jugadores que fallaron la acusación final: no juegan turnos. */
+  eliminated?: string[];
 }
 
 export interface AuthUser {

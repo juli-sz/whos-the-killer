@@ -8,7 +8,8 @@ import {
   type Card,
   type CardChoicePrompt,
   type LobbyChatMessage,
-  type Room
+  type Room,
+  type StepDirection
 } from '@wtk/shared';
 import { DetectiveNotebook } from './DetectiveNotebook';
 import { BoardMap } from './board/BoardMap';
@@ -34,6 +35,7 @@ interface GameBoardProps {
   onNextTurn: () => void;
   onRollDice: () => void;
   onMovePawn: (target: string) => void;
+  onStepPawn: (dir: StepDirection) => void;
   onUsePassage: () => void;
   showWinnerModal: boolean;
   winnerName: string | null;
@@ -68,6 +70,7 @@ export const GameBoard: React.FC<GameBoardProps> = ({
   onNextTurn,
   onRollDice,
   onMovePawn,
+  onStepPawn,
   onUsePassage,
   showWinnerModal,
   winnerName,
@@ -91,18 +94,22 @@ export const GameBoard: React.FC<GameBoardProps> = ({
   const isBoardMode = mode === 'tablero';
 
   // En modo tablero la deducción es sobre la sala donde está tu peón: el lugar se
-  // completa solo y, si no estás en una sala, se borra.
+  // completa solo y, si no estás en una sala, se borra. En la sala de acusación
+  // se elige cualquier lugar, porque ahí se arriesga la solución.
   const myPawn = currentRoom.pawns?.[userId] ?? '';
-  const myRoomName = myPawn.startsWith('r:')
+  const inAccusationRoom = isBoardMode && myPawn === 'r:accusation';
+  const amOut = currentRoom.eliminated?.includes(userId) ?? false;
+  const myRoomName = myPawn.startsWith('r:') && !inAccusationRoom
     ? currentRoom.board?.rooms.find(r => r.id === myPawn.slice(2))?.name ?? null
     : null;
   useEffect(() => {
-    if (!isBoardMode) return;
+    if (!isBoardMode || inAccusationRoom) return;
     setSelection(s => {
       const wanted = myRoomName ?? '';
       return s.place === wanted ? s : { ...s, place: wanted };
     });
-  }, [isBoardMode, myRoomName, setSelection]);
+    // selection.place: al enviar una teoría se vacía todo y hay que volver a fijarlo.
+  }, [isBoardMode, inAccusationRoom, myRoomName, selection.place, setSelection]);
   const [showLeaveConfirm, setShowLeaveConfirm] = useState(false);
 
   // Persistencia + auto-tachado ahora vienen de @wtk/shared (antes estaba
@@ -119,7 +126,7 @@ export const GameBoard: React.FC<GameBoardProps> = ({
 
   return (
     <div className="table-screen felt-page-bg">
-      <div className="max-w-6xl mx-auto p-6">
+      <div className="max-w-[1700px] mx-auto p-6">
         {/* ── Toolbar (z-50: por encima del fondo oscuro de los drawers) ── */}
         <div className="relative z-50 flex flex-wrap justify-between items-center gap-3 mb-6">
           <h1 className="font-display text-2xl font-black tracking-tight m-0" style={{ color: 'var(--color-gold-light)' }}>
@@ -163,12 +170,22 @@ export const GameBoard: React.FC<GameBoardProps> = ({
               canMove={isMyTurn && currentRoom.movement?.phase === 'move'}
               currentPlayerId={currentRoom.players[currentRoom.turnIndex]?.id}
               onMove={onMovePawn}
+              onStep={onStepPawn}
+              myId={userId}
+              canUsePassage={isMyTurn && currentRoom.movement?.phase === 'roll'}
+              onUsePassage={onUsePassage}
             />
           )}
 
           {activeAccusation && (
             <p role="status" className="text-center text-sm" style={{ color: 'var(--color-gold-light)' }}>
               🕵️ {players.find(p => p.id === activeAccusation.accuserId)?.name ?? 'Alguien'} sugiere: {activeAccusation.suspect} · {activeAccusation.weapon} · {activeAccusation.place}
+            </p>
+          )}
+
+          {amOut && (
+            <p role="status" className="text-center text-sm" style={{ color: 'var(--color-gold-light)' }}>
+              Tu acusación falló: ya no jugás turnos, pero seguís desmintiendo.
             </p>
           )}
 
@@ -210,6 +227,8 @@ export const GameBoard: React.FC<GameBoardProps> = ({
             setSelection={setSelection}
             onConfirm={onSendAccusation}
             isMyTurn={isMyTurn}
+            placeLocked={isBoardMode && !inAccusationRoom}
+            isFinal={inAccusationRoom}
           />
 
           {/* Pasar turno */}
@@ -376,7 +395,7 @@ function MovementStatus({ movement, isMyTurn }: { movement: Room['movement']; is
   if (!movement) return null;
   let text = '';
   if (movement.phase === 'roll') text = isMyTurn ? 'Tirá el dado o usá un pasadizo.' : 'Esperando su tirada…';
-  if (movement.phase === 'move') text = isMyTurn ? `Sacaste ${movement.roll}. Tocá un destino resaltado.` : `Sacó ${movement.roll}. Eligiendo destino…`;
+  if (movement.phase === 'move') text = isMyTurn ? `Sacaste ${movement.roll}. Te quedan ${movement.left ?? movement.roll} pasos: flechas/WASD o tocá un destino.` : `Sacó ${movement.roll}. Eligiendo destino…`;
   if (movement.phase === 'done') {
     // Con número pero sin moverse: no había ningún camino de ese largo.
     text = movement.roll === null ? 'Ya se movió.' : `Salió ${movement.roll}: no hay camino posible.`;

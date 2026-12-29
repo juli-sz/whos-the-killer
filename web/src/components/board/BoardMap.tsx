@@ -1,7 +1,8 @@
-import React, { useMemo } from 'react';
-import { avatarColorFor, initialsFor, type BoardLayout, type MovementState, type Player } from '@wtk/shared';
+import React, { useEffect, useMemo } from 'react';
+import { avatarColorFor, initialsFor, type BoardLayout, type MovementState, type Player, type StepDirection } from '@wtk/shared';
 import { getTablero } from '../tableros';
-import { spritesDeSalas } from './muebles';
+import { spritePasadizo, spritesDeSalas } from './muebles';
+import { useZoomPan } from './useZoomPan';
 
 // Mapa de juego en perspectiva isométrica. Dibuja la grilla que manda el
 // servidor, los peones y los destinos válidos. No calcula nada del movimiento:
@@ -23,11 +24,29 @@ const TH = 20;       // alto del rombo
 const THICK = 9;     // grosor visible del bloque de piso
 const LIFT = 12;     // cuánto se eleva un destino
 const PAD = 8;
+const OPACIDAD_TAPANDO = 0.15; // sala con un peón detrás
 
 const TEXTURA_POR_CODIGO: Record<string, string> = {
   pasillo: 'piso-pasillo',
   A: 'sala-A', B: 'sala-B', C: 'sala-C', D: 'sala-D', E: 'sala-E',
-  F: 'sala-F', G: 'sala-G', H: 'sala-H', I: 'sala-I'
+  F: 'sala-F', G: 'sala-G', H: 'sala-H', I: 'sala-I', J: 'sala-J'
+};
+
+// Flechas o WASD. En isométrico, "arriba" es la fila anterior (sube hacia la derecha).
+const TECLAS: Record<string, StepDirection> = {
+  arrowup: 'up', w: 'up', arrowdown: 'down', s: 'down',
+  arrowleft: 'left', a: 'left', arrowright: 'right', d: 'right'
+};
+
+/**
+ * Dónde se dibuja la boca del pasadizo de cada sala (casilla libre de muebles).
+ * El color identifica el par que está conectado.
+ */
+const PASADIZOS: Record<string, { col: number; row: number; color: string }> = {
+  study: { col: 1.5, row: 3.2, color: '#ff7ad9' },
+  kitchen: { col: 22.5, row: 22.3, color: '#ff7ad9' },
+  lounge: { col: 21.4, row: 4.9, color: '#5ce1ff' },
+  conservatory: { col: 3.4, row: 22.6, color: '#5ce1ff' }
 };
 
 const CSS = `
@@ -51,6 +70,11 @@ interface BoardMapProps {
   canMove: boolean;
   currentPlayerId: string | undefined;
   onMove: (target: string) => void;
+  onStep: (dir: StepDirection) => void;
+  myId: string;
+  /** Es su turno y todavía no tiró: puede usar el pasadizo de su sala. */
+  canUsePassage: boolean;
+  onUsePassage: () => void;
 }
 
 interface Tile {
@@ -66,7 +90,7 @@ interface Tile {
 
 interface Pt { x: number; y: number }
 
-export const BoardMap: React.FC<BoardMapProps> = ({ board, players, pawns, movement, canMove, currentPlayerId, onMove }) => {
+export const BoardMap: React.FC<BoardMapProps> = ({ board, players, pawns, movement, canMove, currentPlayerId, onMove, onStep, myId, canUsePassage, onUsePassage }) => {
   const base = import.meta.env.BASE_URL;
   const roomById = useMemo(() => Object.fromEntries(board.rooms.map(r => [r.id, r])), [board.rooms]);
   const roomCodeById = useMemo(() => Object.fromEntries(board.rooms.map(r => [r.id, r.code])), [board.rooms]);
@@ -126,6 +150,20 @@ export const BoardMap: React.FC<BoardMapProps> = ({ board, players, pawns, movem
     return { targetByCell, anchors };
   }, [reachable, tiles, roomCodeById]);
 
+  useEffect(() => {
+    if (!canMove) return;
+    const onKey = (e: KeyboardEvent) => {
+      const dir = TECLAS[e.key.toLowerCase()];
+      if (!dir || e.ctrlKey || e.metaKey || e.altKey) return;
+      // Escribiendo en el chat las letras son texto, no pasos.
+      if (e.target instanceof HTMLElement && e.target.closest('input, textarea, select, [contenteditable]')) return;
+      e.preventDefault(); // las flechas no deben desplazar la página
+      if (!e.repeat) onStep(dir);
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [canMove, onStep]);
+
   const sprites = useMemo(() => spritesDeSalas(TW / 2), []);
   const litRooms = useMemo(
     () => new Set([...reachable].filter(k => k.startsWith('r:')).map(k => roomCodeById[k.slice(2)])),
@@ -160,14 +198,16 @@ export const BoardMap: React.FC<BoardMapProps> = ({ board, players, pawns, movem
         if (code) (byRoom[code] ??= []).push(player.id);
       }
     }
-    const out: { playerId: string; point: Pt; label: string }[] = [];
+    const out: { playerId: string; point: Pt; grid: Pt; label: string }[] = [];
     for (const player of players) {
       const key = pawns[player.id];
       if (!key) continue;
       let point: Pt;
+      let grid: Pt; // posición en casillas, para saber si una sala lo tapa
       if (key.startsWith('c:')) {
         const [c, r] = key.slice(2).split(',').map(Number) as [number, number];
-        point = iso(c + 0.5, r + 0.5);
+        grid = { x: c + 0.5, y: r + 0.5 };
+        point = iso(grid.x, grid.y);
       } else {
         const code = roomCodeById[key.slice(2)];
         const center = code ? roomCenters[code] : undefined;
@@ -179,15 +219,19 @@ export const BoardMap: React.FC<BoardMapProps> = ({ board, players, pawns, movem
         const angle = count > 1 ? (idx / count) * Math.PI * 2 : 0;
         const radius = count > 1 ? 9 : 0;
         point = { x: center.x + Math.cos(angle) * radius, y: center.y + Math.sin(angle) * radius };
+        // Inversa de iso() sobre el centro de la sala.
+        const dx = (center.x - ox) / (TW / 2), dy = (center.y - oy) / (TH / 2);
+        grid = { x: (dy + dx) / 2, y: (dy - dx) / 2 };
       }
       const roomName = key.startsWith('r:') ? roomById[key.slice(2)]?.name : undefined;
-      out.push({ playerId: player.id, point, label: `${player.name}, ${roomName ?? 'pasillo'}` });
+      out.push({ playerId: player.id, point, grid, label: `${player.name}, ${roomName ?? 'pasillo'}` });
     }
     return out;
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [players, pawns, roomCodeById, roomCenters, roomById]);
 
   const tablero = getTablero();
+  const { zoom, zoomed, canZoomIn, zoomBy, reset, svgProps, touchAction } = useZoomPan(width, height);
   const currentPawn = currentPlayerId;
 
   return (
@@ -195,12 +239,13 @@ export const BoardMap: React.FC<BoardMapProps> = ({ board, players, pawns, movem
       className="w-full overflow-hidden rounded-2xl p-2"
       style={{ background: tablero.surface, border: '1px solid rgba(255,214,10,0.3)' }}
     >
+      <div className="relative">
       <svg
-        viewBox={`0 0 ${width} ${height}`}
+        {...svgProps}
         role="group"
         aria-label="Mapa de la mansión"
         className="mx-auto block h-auto w-full"
-        style={{ maxWidth: 960 }}
+        style={{ touchAction, userSelect: 'none', cursor: zoomed ? 'grab' : undefined }}
       >
         <style>{CSS}</style>
         <defs>
@@ -303,10 +348,15 @@ export const BoardMap: React.FC<BoardMapProps> = ({ board, players, pawns, movem
         <g aria-hidden style={{ pointerEvents: 'none' }}>
           {sprites.map(sp => {
             const lit = sp.code !== null && litRooms.has(sp.code);
+            const tapando = pawnPoints.some(p => sp.tapa(p.grid.x, p.grid.y, lit ? LIFT : 0));
             return (
               <g
                 key={sp.code ?? 'bano'}
-                style={{ transform: `translate(0px, ${lit ? -LIFT : 0}px)`, transition: 'transform 450ms cubic-bezier(.2,.8,.2,1)' }}
+                style={{
+                  transform: `translate(0px, ${lit ? -LIFT : 0}px)`,
+                  opacity: tapando ? OPACIDAD_TAPANDO : 1,
+                  transition: 'transform 450ms cubic-bezier(.2,.8,.2,1), opacity 400ms ease'
+                }}
               >
                 <g className={lit ? 'wtk-bob' : undefined}>
                   <image
@@ -357,6 +407,43 @@ export const BoardMap: React.FC<BoardMapProps> = ({ board, players, pawns, movem
           })}
         </g>
 
+        {/* Pasadizos secretos: una escalera con el nombre de la sala a la que lleva. */}
+        {Object.entries(board.passages).map(([from, to]) => {
+          const at = PASADIZOS[from];
+          if (!at || !to) return null;
+          const p = iso(at.col, at.row);
+          const usable = canUsePassage && pawns[myId] === `r:${from}`;
+          const destino = roomById[to]?.name ?? '';
+          return (
+            <g
+              key={from}
+              role={usable ? 'button' : 'img'}
+              tabIndex={usable ? 0 : undefined}
+              aria-label={usable ? `Usar el pasadizo a ${destino}` : `Pasadizo a ${destino}`}
+              pointerEvents={usable ? 'auto' : 'none'}
+              style={{ cursor: usable ? 'pointer' : undefined }}
+              onClick={usable ? onUsePassage : undefined}
+              onKeyDown={usable ? e => {
+                if (e.key === 'Enter' || e.key === ' ') {
+                  e.preventDefault();
+                  onUsePassage();
+                }
+              } : undefined}
+            >
+              <g transform={`translate(${p.x} ${p.y})`}>
+                {usable && <polygon points="0,-18 36,0 0,18 -36,0" fill={at.color} fillOpacity={0.3} stroke={at.color} strokeWidth={3} className="wtk-glow" />}
+                <image {...spritePasadizo(at.color, TW / 2)} style={{ imageRendering: 'pixelated' }} />
+                <g transform="translate(0 24)">
+                  <rect x={-(destino.length * 2.9 + 12)} y={-8} width={destino.length * 5.8 + 24} height={15} rx={7} fill="#120b18" stroke={at.color} strokeWidth={1.2} />
+                  <text y={3} textAnchor="middle" fontSize={9} fontWeight={800} fill={at.color}>
+                    ⇄ {destino}
+                  </text>
+                </g>
+              </g>
+            </g>
+          );
+        })}
+
         {/* 3. Peones */}
         {pawnPoints.map(({ playerId, point, label }) => {
           const player = players.find(p => p.id === playerId);
@@ -393,6 +480,15 @@ export const BoardMap: React.FC<BoardMapProps> = ({ board, players, pawns, movem
           );
         })}
       </svg>
+        <div className="absolute right-1 top-1 flex flex-col gap-1">
+          <ZoomButton label="Agrandar el tablero" disabled={!canZoomIn} onClick={() => zoomBy(1.4)}>+</ZoomButton>
+          <ZoomButton label="Achicar el tablero" disabled={!zoomed} onClick={() => zoomBy(1 / 1.4)}>−</ZoomButton>
+          <ZoomButton label="Ver el tablero entero" disabled={!zoomed} onClick={reset}>⤢</ZoomButton>
+        </div>
+      </div>
+      <p className="mt-1 text-center text-xs" style={{ color: 'rgba(248,245,255,0.6)' }}>
+        {zoomed ? `Zoom ${Math.round(zoom * 100)}% · arrastrá para mover` : 'Rueda del mouse o + para agrandar'}
+      </p>
       {/* Referencias de colores para saber quién es quién */}
       <ul className="mt-2 flex flex-wrap gap-2 text-xs" aria-label="Peones en el mapa">
         {players.map(p => (
@@ -406,3 +502,19 @@ export const BoardMap: React.FC<BoardMapProps> = ({ board, players, pawns, movem
     </div>
   );
 };
+
+function ZoomButton({ label, disabled, onClick, children }: { label: string; disabled: boolean; onClick: () => void; children: React.ReactNode }) {
+  return (
+    <button
+      type="button"
+      aria-label={label}
+      title={label}
+      disabled={disabled}
+      onClick={onClick}
+      className="h-9 w-9 rounded-lg text-lg font-bold disabled:opacity-40"
+      style={{ background: 'rgba(0,0,0,0.6)', color: 'var(--color-gold-light)', border: '1px solid rgba(255,214,10,0.4)' }}
+    >
+      {children}
+    </button>
+  );
+}

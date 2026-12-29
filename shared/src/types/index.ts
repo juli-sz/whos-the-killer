@@ -62,7 +62,12 @@ export interface MovementState {
   roll: number | null;
   /** Claves de destino válidas: "c:col,row" para casillas o "r:id" para salas. */
   reachable: string[];
+  /** Caminando paso a paso: pasos que faltan y posiciones ya pisadas (la primera es el origen). */
+  left?: number;
+  path?: string[];
 }
+
+export type StepDirection = 'up' | 'down' | 'left' | 'right';
 
 /** 'cartas': deducciones con las cartas, sin tablero. 'tablero': peones, dados y deducción desde una sala. */
 export type GameMode = 'cartas' | 'tablero';
@@ -82,6 +87,8 @@ export interface Room {
   board?: BoardLayout;
   pawns?: Record<string, string>;
   movement?: MovementState;
+  /** Jugadores que fallaron la acusación final: no juegan turnos. */
+  eliminated?: string[];
 }
 
 export interface LobbyChatMessage {

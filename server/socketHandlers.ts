@@ -3,7 +3,7 @@ import { rooms, defaultDeck } from './store.js';
 import { dealAndBroadcastGame, buildSafeRoomInfo, freshMovement } from './game.js';
 import type { Card, Player, Room, SocketData } from './types.js';
 import { TURN_DURATION_MS } from './types.js';
-import { passageTarget, reachableFrom, roomKey, ROOMS, parseKey } from './board.js';
+import { passageTarget, reachableFrom, roomKey, ROOMS, parseKey, stepTarget, isDirection, type StepDirection } from './board.js';
 
 type GameServer = Server<DefaultEventsMap, DefaultEventsMap, DefaultEventsMap, SocketData>;
 type GameSocket = Socket<DefaultEventsMap, DefaultEventsMap, DefaultEventsMap, SocketData>;
@@ -84,7 +84,7 @@ function rollFor(room: Room, playerId: string): number | null {
   const reachable = reachableFrom(pawn, roll, occupiedBy(room, playerId));
   // Sin ningún camino de ese largo no hay qué elegir: el movimiento queda hecho
   // (conservando el número, para avisar) y el turno no se traba.
-  room.movement = { phase: reachable.length > 0 ? 'move' : 'done', roll, reachable };
+  room.movement = { phase: reachable.length > 0 ? 'move' : 'done', roll, reachable, left: roll, path: [pawn] };
   return roll;
 }
 
@@ -92,6 +92,45 @@ function rollFor(room: Room, playerId: string): number | null {
 function placePawn(room: Room, playerId: string, target: string) {
   room.pawns[playerId] = target;
   room.movement = { phase: 'done', roll: null, reachable: [] };
+}
+
+/** Un paso con el teclado. Devuelve false si ese paso no se puede dar. */
+function stepFor(room: Room, playerId: string, dir: StepDirection): boolean {
+  const pawn = room.pawns[playerId];
+  const { roll, left = 0, path = [] } = room.movement;
+  if (!pawn || roll === null) return false;
+
+  const occupied = occupiedBy(room, playerId);
+  const next = stepTarget(pawn, dir, occupied);
+  if (!next) return false;
+
+  let walked: string[];
+  let remaining: number;
+  if (next === path[path.length - 2]) {
+    // Volver sobre el último paso lo deshace: con el teclado es fácil equivocarse.
+    walked = path.slice(0, -1);
+    remaining = left + (pawn.startsWith('c:') ? 1 : 0);
+  } else {
+    if (path.includes(next)) return false;
+    if (next.startsWith('r:')) {
+      placePawn(room, playerId, next);
+      return true;
+    }
+    walked = [...path, next];
+    remaining = left - 1;
+    if (remaining < 0) return false;
+    if (remaining === 0) {
+      placePawn(room, playerId, next);
+      return true;
+    }
+  }
+
+  // Solo se permite el paso si después todavía se puede completar el número justo.
+  const reachable = reachableFrom(next, remaining, occupied, walked);
+  if (reachable.length === 0) return false;
+  room.pawns[playerId] = next;
+  room.movement = { phase: 'move', roll, reachable, left: remaining, path: walked };
+  return true;
 }
 
 // Turno de un bot: tira, se mueve (a un destino al azar, con pasadizo a veces) y pasa.
@@ -112,7 +151,8 @@ function scheduleBotTurn(io: GameServer, roomId: string, room: Room, botId: stri
       placePawn(room, botId, roomKey(target));
     } else {
       const roll = rollFor(room, botId);
-      const options = room.movement.reachable;
+      // Los bots no arriesgan la acusación final, así que no van a esa sala.
+      const options = room.movement.reachable.filter(k => k !== roomKey('accusation'));
       if (roll !== null && options.length > 0) {
         placePawn(room, botId, options[Math.floor(Math.random() * options.length)]!);
       }
@@ -127,7 +167,16 @@ function scheduleBotTurn(io: GameServer, roomId: string, room: Room, botId: stri
 
 // FUNCIÓN AUXILIAR: Pasa el turno, y si cae en un bot, el bot juega solo
 function advanceTurnAndHandleBots(io: GameServer, roomId: string, room: Room) {
-  room.turnIndex = (room.turnIndex + 1) % room.players.length;
+  // Una caminata sin terminar no cuenta: el peón vuelve a donde empezó el turno.
+  const leaving = room.players[room.turnIndex];
+  const origin = room.movement.phase === 'move' ? room.movement.path?.[0] : undefined;
+  if (leaving && origin) room.pawns[leaving.id] = origin;
+
+  // Quien falló la acusación final no vuelve a jugar.
+  do {
+    room.turnIndex = (room.turnIndex + 1) % room.players.length;
+  } while (room.eliminated?.includes(room.players[room.turnIndex]!.id) &&
+    room.players.some(p => !room.eliminated!.includes(p.id)));
   room.turnStartedAt = Date.now();
   room.movement = freshMovement(room);
   emitRoom(io, roomId, room);
@@ -161,6 +210,44 @@ function resolveDisprove(io: GameServer, room: Room, roomId: string, info: Dispr
       });
     }
   });
+  advanceTurnAndHandleBots(io, roomId, room);
+}
+
+/** Acusación final del tablero: si acierta gana; si no, queda fuera. */
+function resolveFinalAccusation(
+  io: GameServer,
+  socket: GameSocket,
+  roomId: string,
+  room: Room,
+  accuser: Player,
+  { suspect, weapon, place }: { suspect: string; weapon: string; place: string }
+) {
+  const envelope = room.envelope;
+  if (!envelope) return;
+  const summary = `🕵️ ${suspect} | 🔪 ${weapon} | 📍 ${place}`;
+
+  if (envelope.suspect.name === suspect && envelope.weapon.name === weapon && envelope.place.name === place) {
+    io.to(roomId).emit("accusationResult", { message: `¡${accuser.name} resolvió el caso!\n${summary}`, victorious: true });
+    io.to(roomId).emit("gameOver", { winner: accuser.name });
+    return;
+  }
+
+  room.eliminated = [...(room.eliminated ?? []), accuser.id];
+  socket.emit("accusationResult", {
+    message: `Tu acusación es incorrecta.\n${summary}\n\nYa no jugás turnos, pero seguís desmintiendo.`,
+    victorious: false
+  });
+  socket.to(roomId).emit("accusationResult", {
+    message: `${accuser.name} hizo una acusación final incorrecta y queda fuera.\n${summary}`,
+    victorious: false
+  });
+
+  // Sin personas en juego los bots se turnarían para siempre: termina la partida.
+  if (room.players.every(p => p.isBot || room.eliminated!.includes(p.id))) {
+    emitRoom(io, roomId, room);
+    io.to(roomId).emit("gameOver", { winner: 'nadie: el culpable escapó' });
+    return;
+  }
   advanceTurnAndHandleBots(io, roomId, room);
 }
 
@@ -463,6 +550,17 @@ export function registerSocketHandlers(io: GameServer, socket: GameSocket) {
     emitRoom(io, roomId, room);
   });
 
+  // 13b. AVANZAR UNA CASILLA CON EL TECLADO
+  socket.on("stepPawn", ({ roomId, dir }: { roomId: string; dir: unknown }) => {
+    const room = rooms[roomId];
+    if (!room || room.status !== 'playing' || room.mode !== 'tablero') return;
+    const current = room.players[room.turnIndex];
+    if (!current || current.socketId !== socket.id) return;
+    if (room.movement.phase !== 'move' || !isDirection(dir)) return;
+
+    if (stepFor(room, current.id, dir)) emitRoom(io, roomId, room);
+  });
+
   // 14. USAR EL PASADIZO (en vez de tirar el dado, desde una sala con pasadizo)
   socket.on("usePassage", (roomId: string) => {
     const room = rooms[roomId];
@@ -492,6 +590,14 @@ export function registerSocketHandlers(io: GameServer, socket: GameSocket) {
 
     const accuser = room.players[accuserIndex];
     if (!accuser) return;
+
+    if (room.eliminated?.includes(accuser.id)) return;
+
+    // Sala de acusación: se compara directo con el sobre, sin desmentidas.
+    if (room.mode === 'tablero' && room.pawns[accuser.id] === roomKey('accusation')) {
+      resolveFinalAccusation(io, socket, roomId, room, accuser, { suspect, weapon, place });
+      return;
+    }
 
     // En modo tablero la deducción se hace desde la sala donde está el peón,
     // y el lugar es esa sala (manual F6420, paso 2).
@@ -574,6 +680,13 @@ export function registerSocketHandlers(io: GameServer, socket: GameSocket) {
       if (cardShown) {
         resolveDisprove(io, room, roomId, { ...pendingBase, options: matches }, cardShown);
       }
+    } else if (room.mode === 'tablero') {
+      // En el tablero una teoría nunca gana: para eso está la sala de acusación.
+      io.to(roomId).emit("accusationResult", {
+        message: `${accuser.name} sugirió a:\n🕵️ ${suspect} | 🔪 ${weapon} | 📍 ${place}\n\nNadie pudo desmentirlo.`,
+        victorious: false
+      });
+      advanceTurnAndHandleBots(io, roomId, room);
     } else {
       if (room.envelope && room.envelope.suspect.name === suspect &&
           room.envelope.weapon.name === weapon && room.envelope.place.name === place) {

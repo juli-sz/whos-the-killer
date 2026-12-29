@@ -41,7 +41,8 @@ export function buildSafeRoomInfo(room: Room) {
     deck: deckFor(room),
     board: BOARD_LAYOUT,
     pawns: room.pawns,
-    movement: room.movement
+    movement: room.movement,
+    eliminated: room.eliminated ?? []
   };
 }
 
@@ -50,6 +51,7 @@ export function dealAndBroadcastGame(io: Server, roomId: string, room: Room) {
   room.turnStartedAt = Date.now();
   room.turnDurationMs = TURN_DURATION_MS;
   room.movement = freshMovement(room);
+  room.eliminated = [];
 
   // Cada jugador arranca en un punto de partida distinto (cicla si hay más jugadores que puntos).
   // En modo cartas no hay tablero, así que no hay peones.

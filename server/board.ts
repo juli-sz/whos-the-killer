@@ -24,7 +24,8 @@ export const BOARD_ROWS = 25;
 export type RoomId =
   | 'study' | 'hall' | 'lounge'
   | 'library' | 'billiard' | 'dining'
-  | 'conservatory' | 'ballroom' | 'kitchen';
+  | 'conservatory' | 'ballroom' | 'kitchen'
+  | 'accusation';
 
 export interface RoomDef {
   id: RoomId;
@@ -45,7 +46,9 @@ export const ROOMS: readonly RoomDef[] = [
   { id: 'billiard', name: 'Sala de billar', code: 'F', cols: [0, 5], rows: [12, 16] },
   { id: 'ballroom', name: 'Sala de baile', code: 'G', cols: [8, 15], rows: [17, 23] },
   { id: 'conservatory', name: 'Invernadero', code: 'H', cols: [0, 5], rows: [19, 23] },
-  { id: 'kitchen', name: 'Cocina', code: 'I', cols: [18, 23], rows: [18, 23] }
+  { id: 'kitchen', name: 'Cocina', code: 'I', cols: [18, 23], rows: [18, 23] },
+  // En el centro: acá (y solo acá) se arriesga la acusación final. No es una carta.
+  { id: 'accusation', name: 'Sala de acusación', code: 'J', cols: [9, 13], rows: [10, 14] }
 ] as const;
 
 /** Pasadizos secretos: pares de salas unidas por las esquinas. */
@@ -160,7 +163,7 @@ function roomAt(col: number, row: number): RoomId | null {
 
 /** Casillas de pasillo pegadas a una sala: sus puertas. */
 const doorsByRoom: Record<RoomId, [number, number][]> = {
-  study: [], hall: [], lounge: [], library: [], dining: [], billiard: [], ballroom: [], conservatory: [], kitchen: []
+  study: [], hall: [], lounge: [], library: [], dining: [], billiard: [], ballroom: [], conservatory: [], kitchen: [], accusation: []
 };
 for (let row = 0; row < BOARD_ROWS; row++) {
   for (let col = 0; col < BOARD_COLS; col++) {
@@ -183,11 +186,16 @@ for (let row = 0; row < BOARD_ROWS; row++) {
  * puerta (además de ser la regla, cruzarlas hace explotar las combinaciones).
  * `occupied`: casillas ocupadas por otros peones (bloquean pasillo y puertas).
  */
-export function reachableFrom(from: PawnKey, steps: number, occupied: ReadonlySet<PawnKey> = new Set()): PawnKey[] {
+export function reachableFrom(
+  from: PawnKey,
+  steps: number,
+  occupied: ReadonlySet<PawnKey> = new Set(),
+  walked: readonly PawnKey[] = []
+): PawnKey[] {
   if (!parseKey(from)) return [];
 
   const found = new Set<PawnKey>();
-  const visited = new Set<PawnKey>([from]);
+  const visited = new Set<PawnKey>([...walked, from]);
 
   const walk = (key: PawnKey, used: number) => {
     for (const next of neighbors(key)) {
@@ -231,6 +239,40 @@ function neighbors(key: PawnKey): { key: PawnKey; kind: 'cell' | 'room' }[] {
     }
   }
   return out;
+}
+
+export type StepDirection = 'up' | 'down' | 'left' | 'right';
+
+const DIRECTIONS: Record<StepDirection, readonly [number, number]> = {
+  up: [0, -1], down: [0, 1], left: [-1, 0], right: [1, 0]
+};
+
+export const isDirection = (v: unknown): v is StepDirection => typeof v === 'string' && Object.hasOwn(DIRECTIONS, v);
+
+/**
+ * Posición a la que lleva un paso con el teclado, o null si no se puede ir.
+ * Dentro de una sala no se camina: la flecha saca el peón por la puerta libre
+ * del medio de ese lado.
+ */
+export function stepTarget(from: PawnKey, dir: StepDirection, occupied: ReadonlySet<PawnKey> = new Set()): PawnKey | null {
+  const pos = parseKey(from);
+  if (!pos) return null;
+  const [dc, dr] = DIRECTIONS[dir];
+
+  if (pos.kind === 'room') {
+    const code = ROOMS.find(r => r.id === pos.id)!.code;
+    // Puerta de ese lado: la casilla "de atrás" (hacia la sala) es parte de ella.
+    const doors = doorsByRoom[pos.id].filter(
+      ([c, r]) => GRID[r - dr]?.[c - dc] === code && !occupied.has(cellKey(c, r))
+    );
+    const door = doors[Math.floor(doors.length / 2)];
+    return door ? cellKey(door[0], door[1]) : null;
+  }
+
+  const c = pos.col + dc, r = pos.row + dr;
+  if (isCorridor(c, r)) return occupied.has(cellKey(c, r)) ? null : cellKey(c, r);
+  const room = roomAt(c, r);
+  return room ? roomKey(room) : null;
 }
 
 /** Sala a la que se puede viajar por pasadizo desde `key`, o null. */

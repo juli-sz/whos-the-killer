@@ -27,7 +27,8 @@ import type {
   KeyValueStorage,
   LobbyChatMessage,
   Room,
-  SoundPlayer
+  SoundPlayer,
+  StepDirection
 } from '../types';
 import {
   ACCUSATION_BUBBLE_MS,
@@ -407,6 +408,15 @@ export function useGame({
     [currentRoom]
   );
 
+  /** Avanza una casilla con el teclado; el servidor decide si el paso es válido. */
+  const handleStepPawn = useCallback(
+    (dir: StepDirection) => {
+      const socket = socketRef.current;
+      if (socket && currentRoom) socket.emit('stepPawn', { roomId: currentRoom.id, dir });
+    },
+    [currentRoom]
+  );
+
   const handleAddBot = useCallback(() => emitRoomEvent('addBot'), [emitRoomEvent]);
 
   const handleRemoveBot = useCallback(
@@ -472,6 +482,7 @@ export function useGame({
     handleRollDice,
     handleUpdateMode,
     handleMovePawn,
+    handleStepPawn,
     handleUsePassage,
     handleAddBot,
     handleRemoveBot,

@@ -10,8 +10,10 @@
 // muebles altos van contra el norte y el oeste para no tapar la sala.
 
 /** Medio ancho y medio alto del rombo de una casilla, en píxeles de arte. */
-const HW = 12;
-const HH = 6;
+const HW = 20;
+const HH = 10;
+/** Las alturas y radios del catálogo están pensados para HW = 12; esto los escala. */
+const K = HW / 12;
 const WALL_H = 17;
 const WALL_T = 0.14;
 const LINE = '#24140d';
@@ -37,7 +39,7 @@ class Painter {
   }
 
   private pt(x: number, y: number, z: number): Pt {
-    return [Math.round((x - y) * HW) + this.dx, Math.round((x + y) * HH - z) + this.dy];
+    return [Math.round((x - y) * HW) + this.dx, Math.round((x + y) * HH - z * K) + this.dy];
   }
 
   private px(x: number, y: number, w: number, h: number, color: string) {
@@ -94,6 +96,26 @@ class Painter {
     this.ring(south, outline);
     this.ring(east, outline);
     this.ring(top, outline);
+
+    // Detalle: canto iluminado, sombra en la base y vetas en las piezas grandes.
+    if (h >= 2) {
+      const lit = shade(color, 1.45);
+      this.line(this.pt(x + 0.03, y1 - 0.03, z1), this.pt(x1 - 0.03, y1 - 0.03, z1), lit);
+      this.line(this.pt(x1 - 0.03, y1 - 0.03, z1), this.pt(x1 - 0.03, y + 0.03, z1), lit);
+    }
+    if (h >= 4) {
+      this.line(this.pt(x + 0.04, y1, z + 0.8), this.pt(x1 - 0.04, y1, z + 0.8), shade(color, 0.7));
+      for (let at = z + 3; at < z1 - 1; at += 3) {
+        for (let u = 0.1 + ((at * 7) % 5) / 20; u < w - 0.25; u += 0.55) {
+          this.line(this.pt(x + u, y1, at), this.pt(x + u + 0.18, y1, at), shade(color, 0.86));
+        }
+      }
+    }
+  }
+
+  /** Sombra translúcida de un mueble sobre el piso. */
+  shadow(x: number, y: number, w: number, d: number) {
+    this.flat(x + 0.12, y + 0.12, w, d, 0, 'rgba(20,8,4,0.28)');
   }
 
   /** Rectángulo pegado a una cara sur (cuadros, ventanas, puertas, cajones). */
@@ -111,22 +133,26 @@ class Painter {
   }
 
   /** Mancha redonda (follaje, lámparas, objetos chicos) con brillo arriba a la izquierda. */
-  blob(x: number, y: number, z: number, r: number, color: string) {
+  blob(x: number, y: number, z: number, radius: number, color: string) {
     const [cx, cy] = this.pt(x, y, z);
+    const r = Math.round(radius * K);
     for (let j = -r; j <= r; j++) {
       for (let i = -r; i <= r; i++) {
         const dist = i * i + j * j;
         if (dist > r * r + r * 0.6) continue;
         const edge = dist > (r - 1) * (r - 1) + (r - 1) * 0.6;
         const light = i + j < -r * 0.5 && (i + j) % 2 === 0;
-        this.px(cx + i, cy + j, 1, 1, edge ? shade(color, 0.55) : light ? shade(color, 1.4) : color);
+        // Motas que dan textura de hojas, espuma o metal.
+        const speck = (i * 7 + j * 13 + 97 * radius) % 11 === 0;
+        this.px(cx + i, cy + j, 1, 1, edge ? shade(color, 0.55) : light ? shade(color, 1.4) : speck ? shade(color, 0.75) : color);
       }
     }
   }
 
   dot(x: number, y: number, z: number, color: string, size = 1) {
     const [cx, cy] = this.pt(x, y, z);
-    this.px(cx, cy, size, size, color);
+    const s = Math.round(size * K);
+    this.px(cx, cy, s, s, color);
   }
 }
 
@@ -179,6 +205,11 @@ function sofa(x: number, y: number, len: number, facing: Facing, color: string):
     }
     arm(true);
     if (facing === 'north' || facing === 'west') back();
+    // Botones del tapizado y un almohadón.
+    if (facing === 'south') for (let at = 0.45; at < len - 0.3; at += 0.45) p.dot(x + at, y + 0.3, 9, shade(color, 0.55));
+    if (facing === 'east') for (let at = 0.45; at < len - 0.3; at += 0.45) p.dot(x + 0.3, y + at, 9, shade(color, 0.55));
+    if (facing === 'south') p.box(x + 0.28, y + 0.32, 6, 0.32, 0.2, 4, '#f0d58c');
+    if (facing === 'east') p.box(x + 0.32, y + 0.28, 6, 0.2, 0.32, 4, '#f0d58c');
   });
 }
 
@@ -229,11 +260,16 @@ function bookshelf(x: number, y: number, len: number, side: 'south' | 'east'): P
     p.box(x, y, 0, w, d, 22, DARK);
     for (let shelf = 0; shelf < 3; shelf++) {
       const z = 2 + shelf * 7;
-      for (let i = 0, at = 0.08; at < len - 0.16; i++, at += 0.16) {
+      for (let i = 0, at = 0.08; at < len - 0.16; i++, at += 0.13) {
         const color = BOOKS[(i * 5 + shelf * 2) % BOOKS.length]!;
-        const h = 4 + ((i + shelf) % 3 === 0 ? 0 : 1);
-        if (side === 'south') p.south(x + at, y + d, z, 0.14, h, color, shade(color, 0.6));
-        else p.east(x + w, y + at, z, 0.14, h, color, shade(color, 0.6));
+        const h = 4 + ((i * 3 + shelf) % 4) * 0.4;
+        if (side === 'south') {
+          p.south(x + at, y + d, z, 0.11, h, color, shade(color, 0.6));
+          p.dot(x + at + 0.05, y + d, z + h - 1.5, '#f5e6b0');
+        } else {
+          p.east(x + w, y + at, z, 0.11, h, color, shade(color, 0.6));
+          p.dot(x + w, y + at + 0.05, z + h - 1.5, '#f5e6b0');
+        }
       }
     }
   });
@@ -373,12 +409,12 @@ function toilet(x: number, y: number): Piece {
 }
 
 function bathtub(x: number, y: number): Piece {
-  return piece(x, y, 1.3, 2.3, p => {
-    p.box(x, y, 0, 1.3, 2.3, 8, WHITE, '#6d7a84');
-    p.flat(x + 0.16, y + 0.16, 0.98, 1.98, 8, '#6cc4ea', '#3d8db5');
-    for (const [bx, by, r] of [[0.4, 0.5, 3], [0.75, 0.65, 2], [0.5, 0.95, 2], [0.85, 1.7, 2]] as const) p.blob(x + bx, y + by, 9, r, '#e9fbff');
-    p.box(x + 0.58, y + 0.02, 8, 0.12, 0.12, 5, METAL);
-    p.box(x + 0.58, y + 0.12, 12, 0.12, 0.25, 1, METAL);
+  return piece(x, y, 2.1, 1.1, p => {
+    p.box(x, y, 0, 2.1, 1.1, 8, WHITE, '#6d7a84');
+    p.flat(x + 0.16, y + 0.16, 1.78, 0.78, 8, '#6cc4ea', '#3d8db5');
+    for (const [bx, by, r] of [[0.5, 0.4, 3], [0.8, 0.55, 2], [1.0, 0.4, 2], [1.7, 0.6, 2]] as const) p.blob(x + bx, y + by, 9, r, '#e9fbff');
+    p.box(x + 0.04, y + 0.48, 8, 0.12, 0.12, 5, METAL);
+    p.box(x + 0.1, y + 0.48, 12, 0.25, 0.12, 1, METAL);
   });
 }
 
@@ -550,18 +586,25 @@ const DECOR: Decor[] = [
       plant(23.2, 23.2), plant(18.2, 23.1)
     ]
   },
-  { // Baño (decorativo: ocupa el hueco central, no es una sala del juego)
-    code: null, cols: [9, 13], rows: [8, 14], wall: '#7fb6c6', windows: [12.6], pictures: [],
-    floor: ['#dceff3', '#a9d2dc'],
-    rugs: [[11, 10.6, 1.6, 1.2, '#e07a9a']],
+  { // Sala de acusación
+    code: 'J', cols: [9, 13], rows: [10, 14], wall: '#6b2f3a', windows: [], pictures: [9.6, 12.7],
+    rugs: [[10, 11.4, 3, 2.8, '#8c1f2d']],
     pieces: [
-      bathtub(9.2, 8.2), washbasin(10.9, 8.2), washbasin(11.9, 8.2), toilet(13.1, 8.3),
-      washer(9.2, 11.2), wardrobe(9.2, 12.4, 1, '#e8ecef'),
-      plant(13.3, 14.2, true), plant(9.2, 14.2),
-      table(12.6, 12.4, 0.9, 0.7, WHITE, p => {
-        p.box(12.75, 12.5, 9, 0.55, 0.4, 2, '#f48fb1');
-        p.box(12.75, 12.5, 11, 0.55, 0.4, 2, '#80cbc4');
-      })
+      // El estrado, con el sobre del caso y el martillo.
+      table(10.5, 10.4, 2, 0.8, DARK, p => {
+        p.flat(10.8, 10.6, 0.7, 0.45, 9, '#f5edd8', '#8a6d3b');
+        p.blob(11.15, 10.82, 10, 2, '#c0392b');
+        p.box(11.9, 10.7, 9, 0.4, 0.2, 3, WOOD);
+      }),
+      plant(9.2, 10.2, true), plant(13.3, 10.2, true), floorLamp(9.2, 14.2), floorLamp(13.4, 14.2)
+    ]
+  },
+  { // Baño (decorativo: la franja del hueco central que no es sala del juego)
+    code: null, cols: [9, 13], rows: [8, 9], wall: '#7fb6c6', windows: [12.6], pictures: [],
+    floor: ['#dceff3', '#a9d2dc'],
+    rugs: [[11.4, 9, 1.2, 0.8, '#e07a9a']],
+    pieces: [
+      bathtub(9.2, 8.2), washbasin(11.5, 8.2), toilet(12.5, 8.2), washer(13.2, 8.2), plant(13.3, 9.3)
     ]
   }
 ];
@@ -603,22 +646,43 @@ function paintRoom(p: Painter, room: Decor) {
   for (const [x, y, w, d, color] of room.rugs) {
     p.flat(x, y, w, d, 0, color, shade(color, 0.6));
     p.flat(x + 0.2, y + 0.2, w - 0.4, d - 0.4, 0, shade(color, 1.12), '#e8c872');
+    p.flat(x + 0.4, y + 0.4, w - 0.8, d - 0.8, 0, color, shade(color, 1.35));
+    for (let u = 0.55; u < w - 0.5; u += 0.4) {
+      for (let v = 0.55; v < d - 0.5; v += 0.4) p.dot(x + u, y + v, 0, '#e8c872');
+    }
+    for (let v = 0.06; v < d; v += 0.16) {
+      p.flat(x - 0.14, y + v, 0.12, 0.04, 0, '#f0e2bc');
+      p.flat(x + w + 0.02, y + v, 0.12, 0.04, 0, '#f0e2bc');
+    }
   }
 
   // Paredes del fondo, por tramos de una casilla para que se note el empapelado.
   for (let x = x0; x < x1; x++) p.box(x, y0, 0, 1, WALL_T, WALL_H, room.wall, shade(room.wall, 0.55));
   for (let y = y0; y < y1; y++) p.box(x0, y, 0, WALL_T, 1, WALL_H, room.wall, shade(room.wall, 0.55));
+  // Empapelado a rayas, zócalo de madera y moldura arriba.
+  for (let x = x0 + 0.2; x < x1; x += 0.25) p.south(x, y0 + WALL_T, 5.5, 0.05, 9.5, shade(room.wall, 1.12), shade(room.wall, 1.12));
+  for (let y = y0 + 0.2; y < y1; y += 0.25) p.east(x0 + WALL_T, y, 5.5, 0.05, 9.5, shade(room.wall, 0.86), shade(room.wall, 0.86));
+  for (let x = x0; x < x1; x += 0.5) p.south(x + 0.04, y0 + WALL_T, 0.5, 0.42, 4, shade(room.wall, 0.72), shade(room.wall, 0.5));
+  for (let y = y0; y < y1; y += 0.5) p.east(x0 + WALL_T, y + 0.04, 0.5, 0.42, 4, shade(room.wall, 0.6), shade(room.wall, 0.45));
   for (const x of room.windows) {
     p.south(x, y0 + WALL_T, 5, 1, 10, '#9fd8f5', '#f5edd8');
     p.south(x + 0.47, y0 + WALL_T, 5, 0.08, 10, '#f5edd8', '#f5edd8');
+    p.south(x, y0 + WALL_T, 9.6, 1, 0.8, '#f5edd8', '#f5edd8');
+    p.dot(x + 0.14, y0 + WALL_T, 13.5, '#ffffff', 2);
+    p.dot(x + 0.62, y0 + WALL_T, 8, '#e8f8ff');
+    p.south(x - 0.1, y0 + WALL_T, 15.5, 1.2, 1.4, '#d4ac0d');
+    p.south(x - 0.05, y0 + WALL_T, 3.6, 1.1, 1.2, '#f5edd8');
     p.south(x - 0.1, y0 + WALL_T, 4, 0.2, 12, '#a8323e');
     p.south(x + 0.9, y0 + WALL_T, 4, 0.2, 12, '#a8323e');
   }
   for (const x of room.pictures) {
     p.south(x, y0 + WALL_T, 6, 0.7, 8, '#d4ac0d');
     p.south(x + 0.12, y0 + WALL_T, 8, 0.46, 4, '#5dade2', '#1e8449');
+    p.south(x + 0.12, y0 + WALL_T, 8, 0.46, 1.5, '#2e8b57', '#2e8b57');
+    p.dot(x + 0.44, y0 + WALL_T, 11.5, '#ffe27a', 2);
   }
 
+  for (const item of room.pieces) p.shadow(item.x, item.y, item.w, item.d);
   for (const item of sortPieces(room.pieces)) item.draw(p);
 }
 
@@ -630,12 +694,17 @@ export interface SpriteSala {
   y: number;
   width: number;
   height: number;
+  /**
+   * ¿El dibujo tapa a un peón parado en (gx, gy)? `lift` es cuánto está elevada
+   * la sala, en las mismas unidades que x/y.
+   */
+  tapa: (gx: number, gy: number, lift: number) => boolean;
 }
 
 let cache: SpriteSala[] | null = null;
 
 function buildSprites(): SpriteSala[] {
-  const headroom = 32;
+  const headroom = Math.ceil(32 * K);
   return [...DECOR]
     .sort((a, b) => a.cols[0] + a.rows[0] - (b.cols[0] + b.rows[0]))
     .flatMap(room => {
@@ -649,7 +718,27 @@ function buildSprites(): SpriteSala[] {
       const ctx = canvas.getContext('2d');
       if (!ctx) return [];
       paintRoom(new Painter(ctx, -x, -y), room);
-      return [{ code: room.code, href: canvas.toDataURL(), x, y, width: canvas.width, height: canvas.height }];
+      const { width, height } = canvas;
+      const pixels = ctx.getImageData(0, 0, width, height).data;
+
+      // Se mira el dibujo real: solo cuenta si hay pixeles encima del peón, no
+      // alcanza con que esté cerca de la sala.
+      const tapa = (gx: number, gy: number, lift: number) => {
+        const dentro = gx >= x0 && gx < x1 && gy >= y0 && gy < y1;
+        // Pasando el borde sur o este el peón está delante, no detrás.
+        if (dentro || gx >= x1 || gy >= y1) return false;
+        const u = Math.round((gx - gy) * HW) - x;
+        const v = Math.round((gx + gy) * HH + lift) - y;
+        let cubiertos = 0;
+        for (const du of [-2, 0, 2]) {
+          for (const dv of [2, 5, 8, 11]) {
+            const px = u + Math.round(du * K), py = v - Math.round(dv * K);
+            if (px >= 0 && px < width && py >= 0 && py < height && pixels[(py * width + px) * 4 + 3]! > 200) cubiertos++; // las sombras no tapan
+          }
+        }
+        return cubiertos >= 3;
+      };
+      return [{ code: room.code, href: canvas.toDataURL(), x, y, width, height, tapa }];
     });
 }
 
@@ -660,5 +749,79 @@ function buildSprites(): SpriteSala[] {
 export function spritesDeSalas(halfTile: number): SpriteSala[] {
   cache ??= buildSprites();
   const s = halfTile / HW;
-  return cache.map(sp => ({ ...sp, x: sp.x * s, y: sp.y * s, width: sp.width * s, height: sp.height * s }));
+  return cache.map(sp => ({
+    ...sp,
+    x: sp.x * s,
+    y: sp.y * s,
+    width: sp.width * s,
+    height: sp.height * s,
+    tapa: (gx: number, gy: number, lift: number) => sp.tapa(gx, gy, lift / s)
+  }));
+}
+
+
+/** Trampilla abierta con escalera hacia abajo. `color` identifica el par conectado. */
+function paintPassage(p: Painter, color: string) {
+  // Marco de piedra, bloque por bloque.
+  p.flat(-0.12, -0.12, 1.64, 1.64, 0, 'rgba(20,8,4,0.35)');
+  for (let i = 0; i < 4; i++) {
+    const at = i * 0.35;
+    const stone = i % 2 ? '#8d8a94' : '#a6a3ad';
+    p.box(at, 0, 0, 0.35, 0.18, 2, stone);
+    p.box(0, at, 0, 0.18, 0.35, 2, stone);
+  }
+  // Hueco y escalones: cada uno más oscuro cuanto más abajo.
+  p.flat(0.18, 0.18, 1.04, 1.04, 0.5, '#07040a');
+  for (let i = 0; i < 5; i++) {
+    const tone = shade('#b08a5a', 1 - i * 0.17);
+    p.flat(0.22, 1.02 - i * 0.2, 0.96, 0.18, 0.8, tone, shade(tone, 0.55));
+  }
+  // Resplandor del otro lado.
+  p.flat(0.3, 0.22, 0.8, 0.12, 0.8, color);
+  p.flat(0.45, 0.36, 0.5, 0.06, 0.8, shade(color, 0.75));
+  // Bordes del frente, por delante de la escalera.
+  for (let i = 0; i < 4; i++) {
+    const at = i * 0.35;
+    p.box(at, 1.22, 0, 0.35, 0.18, 2, i % 2 ? '#a6a3ad' : '#8d8a94');
+    p.box(1.22, at, 0, 0.18, 0.35, 2, i % 2 ? '#a6a3ad' : '#8d8a94');
+  }
+  // Tapa de madera abierta hacia atrás, con herrajes y argolla.
+  p.box(0.12, -0.12, 2, 1.16, 0.14, 15, '#8a5a30');
+  for (let at = 0.4; at < 1.2; at += 0.29) p.south(at, 0.02, 2.5, 0.03, 14, '#5c3a1c', '#5c3a1c');
+  p.south(0.14, 0.02, 4.5, 1.12, 1.6, '#4a4a55');
+  p.south(0.14, 0.02, 12.5, 1.12, 1.6, '#4a4a55');
+  for (const at of [0.22, 1.14]) {
+    p.dot(at, 0.02, 5.8, '#d4ac0d');
+    p.dot(at, 0.02, 13.8, '#d4ac0d');
+  }
+  p.blob(0.7, 0.02, 9.5, 2, '#d4ac0d');
+  p.dot(0.66, 0.02, 9.8, '#3a2414', 2);
+  // Gemas del color del pasadizo en las esquinas.
+  for (const [x, y] of [[0.09, 1.31], [1.31, 0.09], [1.31, 1.31]] as const) p.blob(x, y, 3.5, 2, color);
+}
+
+/** Lado de la trampilla, en casillas. */
+const PASSAGE_SIZE = 1.4;
+const passageCache = new Map<string, Omit<SpriteSala, 'code' | 'tapa'>>();
+
+/**
+ * Imagen del pasadizo y su posición respecto del centro de la trampilla, en
+ * unidades del SVG.
+ */
+export function spritePasadizo(color: string, halfTile: number) {
+  let sprite = passageCache.get(color);
+  if (!sprite) {
+    const canvas = document.createElement('canvas');
+    const x = -Math.ceil(PASSAGE_SIZE * HW) - 6;
+    const y = -Math.ceil(24 * K);
+    canvas.width = -x * 2;
+    canvas.height = Math.ceil(PASSAGE_SIZE * 2 * HH) - y + 8;
+    const ctx = canvas.getContext('2d');
+    if (ctx) paintPassage(new Painter(ctx, -x, -y), color);
+    // El origen de la imagen pasa a ser el centro de la trampilla.
+    sprite = { href: canvas.toDataURL(), x, y: y - PASSAGE_SIZE * HH, width: canvas.width, height: canvas.height };
+    passageCache.set(color, sprite);
+  }
+  const s = halfTile / HW;
+  return { href: sprite.href, x: sprite.x * s, y: sprite.y * s, width: sprite.width * s, height: sprite.height * s };
 }
