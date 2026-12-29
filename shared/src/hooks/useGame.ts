@@ -23,10 +23,12 @@ import type {
   Card,
   CardChoicePrompt,
   ClientConfig,
+  GameMode,
   KeyValueStorage,
   LobbyChatMessage,
   Room,
-  SoundPlayer
+  SoundPlayer,
+  StepDirection
 } from '../types';
 import {
   ACCUSATION_BUBBLE_MS,
@@ -385,6 +387,36 @@ export function useGame({
     [currentRoom]
   );
 
+  // ── Movimiento en el tablero ──────────────────────────────────────────────
+  const handleRollDice = useCallback(() => emitRoomEvent('rollDice'), [emitRoomEvent]);
+
+  /** Solo el anfitrión, en el lobby: cambia entre modo cartas y modo tablero. */
+  const handleUpdateMode = useCallback(
+    (mode: GameMode) => {
+      const socket = socketRef.current;
+      if (socket && currentRoom) socket.emit('updateMode', { roomId: currentRoom.id, mode });
+    },
+    [currentRoom]
+  );
+  const handleUsePassage = useCallback(() => emitRoomEvent('usePassage'), [emitRoomEvent]);
+
+  const handleMovePawn = useCallback(
+    (target: string) => {
+      const socket = socketRef.current;
+      if (socket && currentRoom) socket.emit('movePawn', { roomId: currentRoom.id, target });
+    },
+    [currentRoom]
+  );
+
+  /** Avanza una casilla con el teclado; el servidor decide si el paso es válido. */
+  const handleStepPawn = useCallback(
+    (dir: StepDirection) => {
+      const socket = socketRef.current;
+      if (socket && currentRoom) socket.emit('stepPawn', { roomId: currentRoom.id, dir });
+    },
+    [currentRoom]
+  );
+
   const handleAddBot = useCallback(() => emitRoomEvent('addBot'), [emitRoomEvent]);
 
   const handleRemoveBot = useCallback(
@@ -447,6 +479,11 @@ export function useGame({
     handleRestartGame,
     handleReturnToLobby,
     handleUpdateDeck,
+    handleRollDice,
+    handleUpdateMode,
+    handleMovePawn,
+    handleStepPawn,
+    handleUsePassage,
     handleAddBot,
     handleRemoveBot,
     handleKickPlayer

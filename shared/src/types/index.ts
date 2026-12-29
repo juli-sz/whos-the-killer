@@ -10,6 +10,8 @@ export type CardType = 'suspect' | 'weapon' | 'place';
 export interface Card {
   name: string;
   type: CardType;
+  /** Imagen opcional (data URL) del mazo custom. Solo la carga el anfitrión. */
+  image?: string;
 }
 
 export interface Player {
@@ -31,8 +33,49 @@ export interface Envelope {
 
 export type RoomStatus = 'waiting' | 'playing';
 
+/** Sala del tablero: id estable, nombre visible y letra con la que aparece en la grilla. */
+export interface BoardRoom {
+  id: string;
+  name: string;
+  code: string;
+}
+
+/**
+ * Tablero tal como lo manda el servidor. `grid` tiene una cadena por fila:
+ * '#' casilla vacía, '.' pasillo, o la letra de una sala (ver `rooms`).
+ */
+export interface BoardLayout {
+  cols: number;
+  rows: number;
+  grid: string[];
+  rooms: BoardRoom[];
+  /** Puntos de partida como [columna, fila]. */
+  starts: [number, number][];
+  /** Pasadizos: id de sala de origen → id de sala de destino. */
+  passages: Record<string, string>;
+}
+
+/** Estado del movimiento del turno actual (lo calcula el servidor). */
+export interface MovementState {
+  /** 'roll': falta tirar el dado o usar pasadizo. 'move': elegir destino. 'done': ya se movió. */
+  phase: 'roll' | 'move' | 'done';
+  roll: number | null;
+  /** Claves de destino válidas: "c:col,row" para casillas o "r:id" para salas. */
+  reachable: string[];
+  /** Caminando paso a paso: pasos que faltan y posiciones ya pisadas (la primera es el origen). */
+  left?: number;
+  path?: string[];
+}
+
+export type StepDirection = 'up' | 'down' | 'left' | 'right';
+
+/** 'cartas': deducciones con las cartas, sin tablero. 'tablero': peones, dados y deducción desde una sala. */
+export type GameMode = 'cartas' | 'tablero';
+
 export interface Room {
   id: string;
+  /** Ausente en mesas viejas: se trata como 'tablero'. */
+  mode?: GameMode;
   players: Player[];
   status: string;
   envelope?: Envelope;
@@ -40,6 +83,12 @@ export interface Room {
   deck: Card[];
   turnStartedAt: number;
   turnDurationMs: number;
+  /** Tablero y posiciones de los peones. Ausentes en mesas viejas. */
+  board?: BoardLayout;
+  pawns?: Record<string, string>;
+  movement?: MovementState;
+  /** Jugadores que fallaron la acusación final: no juegan turnos. */
+  eliminated?: string[];
 }
 
 export interface LobbyChatMessage {

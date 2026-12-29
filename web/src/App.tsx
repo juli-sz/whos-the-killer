@@ -38,6 +38,10 @@ function AuthenticatedApp({ token, user, onLogout, onUploadAvatar }: Authenticat
         setSelection={game.setSelection}
         onSendAccusation={game.sendAccusation}
         onNextTurn={game.handleNextTurn}
+        onRollDice={game.handleRollDice}
+        onMovePawn={game.handleMovePawn}
+        onStepPawn={game.handleStepPawn}
+        onUsePassage={game.handleUsePassage}
         showWinnerModal={game.showWinnerModal}
         winnerName={game.winnerName}
         onRestartGame={game.handleRestartGame}
@@ -71,6 +75,7 @@ function AuthenticatedApp({ token, user, onLogout, onUploadAvatar }: Authenticat
           setChatDraft={game.setChatDraft}
           sendChatMessage={game.sendChatMessage}
           onUpdateDeck={game.handleUpdateDeck}
+          onUpdateMode={game.handleUpdateMode}
           onAddBot={game.handleAddBot}
           onRemoveBot={game.handleRemoveBot}
           onKickPlayer={game.handleKickPlayer}
@@ -115,7 +120,14 @@ function App() {
   }
 
   if (!auth.token || !auth.user) {
-    return <AuthScreen authError={auth.authError} onLogin={auth.login} onRegister={auth.register} />;
+    return (
+      <AuthScreen
+        authError={auth.authError}
+        onLogin={auth.login}
+        onRegister={auth.register}
+        onClearError={() => auth.setAuthError('')}
+      />
+    );
   }
 
   return (

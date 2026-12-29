@@ -12,7 +12,7 @@ interface MainMenuProps {
 }
 
 const goldText = { color: 'var(--color-gold-light)' } as const;
-const inputStyle = { background: 'rgba(0,0,0,0.3)', border: '1px solid rgba(201,168,76,0.25)', color: 'var(--color-cream)' } as const;
+const inputStyle = { background: 'rgba(0,0,0,0.3)', border: '1px solid rgba(255,214,10,0.25)', color: 'var(--color-cream)' } as const;
 
 export const MainMenu: React.FC<MainMenuProps> = ({
   isConnected,
@@ -28,13 +28,13 @@ export const MainMenu: React.FC<MainMenuProps> = ({
     <div className="table-screen flex flex-col items-center justify-center p-6" style={{ minHeight: '80vh' }}>
       <div
         className="max-w-md w-full p-8 rounded-3xl shadow-2xl"
-        style={{ background: 'var(--color-mahogany-light)', border: '1px solid rgba(201,168,76,0.35)' }}
+        style={{ background: 'var(--color-mahogany-light)', border: '1px solid rgba(255,214,10,0.35)' }}
       >
         <div className="text-center mb-8">
           <h1 className="font-display text-5xl font-black tracking-tight mb-2" style={goldText}>
             Who's the Killer? <span className="inline-block hover:rotate-12 transition-transform">🕵️‍♂️</span>
           </h1>
-          <p className="text-sm" style={{ color: 'rgba(245,237,216,0.7)' }}>Resuelve el misterio antes que los demás.</p>
+          <p className="text-sm" style={{ color: 'rgba(248,245,255,0.7)' }}>Resuelve el misterio antes que los demás.</p>
         </div>
 
         {error && (
@@ -48,7 +48,7 @@ export const MainMenu: React.FC<MainMenuProps> = ({
 
         <div className="flex flex-col gap-6">
           <div className="flex flex-col gap-2">
-            <label className="font-display text-xs font-black uppercase tracking-widest ml-1" style={{ color: 'rgba(201,168,76,0.7)' }}>
+            <label className="font-display text-xs font-black uppercase tracking-widest ml-1" style={{ color: 'rgba(255,214,10,0.7)' }}>
               Tu Nombre de Detective
             </label>
             <input
@@ -68,7 +68,7 @@ export const MainMenu: React.FC<MainMenuProps> = ({
             className="w-full py-4 rounded-xl font-display font-black uppercase tracking-widest transition-colors mt-2 disabled:cursor-not-allowed"
             style={
               !isConnected || !playerName
-                ? { background: 'rgba(201,168,76,0.15)', color: 'rgba(245,237,216,0.4)' }
+                ? { background: 'rgba(255,214,10,0.15)', color: 'rgba(248,245,255,0.4)' }
                 : { background: 'linear-gradient(135deg, var(--color-gold), var(--color-gold-dim))', color: '#1a1a1a' }
             }
           >
@@ -76,11 +76,11 @@ export const MainMenu: React.FC<MainMenuProps> = ({
           </button>
 
           <div className="relative flex items-center py-2">
-            <div className="flex-grow border-t" style={{ borderColor: 'rgba(201,168,76,0.2)' }}></div>
-            <span className="font-display flex-shrink-0 mx-4 text-xs font-bold uppercase tracking-widest" style={{ color: 'rgba(201,168,76,0.5)' }}>
+            <div className="flex-grow border-t" style={{ borderColor: 'rgba(255,214,10,0.2)' }}></div>
+            <span className="font-display flex-shrink-0 mx-4 text-xs font-bold uppercase tracking-widest" style={{ color: 'rgba(255,214,10,0.5)' }}>
               o únete a una
             </span>
-            <div className="flex-grow border-t" style={{ borderColor: 'rgba(201,168,76,0.2)' }}></div>
+            <div className="flex-grow border-t" style={{ borderColor: 'rgba(255,214,10,0.2)' }}></div>
           </div>
 
           <div className="flex gap-3">
@@ -99,8 +99,8 @@ export const MainMenu: React.FC<MainMenuProps> = ({
               className="flex-1 py-4 rounded-xl font-display font-black uppercase tracking-widest transition-colors disabled:cursor-not-allowed"
               style={
                 !isConnected || !playerName || !roomInput
-                  ? { background: 'rgba(201,168,76,0.15)', color: 'rgba(245,237,216,0.4)' }
-                  : { background: 'rgba(201,168,76,0.15)', color: 'var(--color-gold-light)', border: '1px solid rgba(201,168,76,0.4)' }
+                  ? { background: 'rgba(255,214,10,0.15)', color: 'rgba(248,245,255,0.4)' }
+                  : { background: 'rgba(255,214,10,0.15)', color: 'var(--color-gold-light)', border: '1px solid rgba(255,214,10,0.4)' }
               }
             >
               Entrar
@@ -117,7 +117,7 @@ export const MainMenu: React.FC<MainMenuProps> = ({
                 : { background: '#f87171', boxShadow: '0 0 8px rgba(244,63,94,0.6)' }
             }
           ></div>
-          <span className="font-display text-xs font-bold uppercase tracking-widest" style={{ color: 'rgba(245,237,216,0.5)' }}>
+          <span className="font-display text-xs font-bold uppercase tracking-widest" style={{ color: 'rgba(248,245,255,0.5)' }}>
             {isConnected ? 'Conectado al servidor' : 'Desconectado'}
           </span>
         </div>

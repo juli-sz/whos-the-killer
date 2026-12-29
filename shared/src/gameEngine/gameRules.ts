@@ -51,6 +51,16 @@ export function createDefaultDeck(): Card[] {
   return defaultDeck.map(card => ({ ...card }));
 }
 
+/** Cartas que el mazo "Clásico" deja fuera. El resto del catálogo está permitido. */
+export const CLASSIC_LOCKED_CARD_NAMES: readonly string[] = ['Aduana'] as const;
+
+/** Mazo "Clásico": el catálogo por defecto menos las cartas bloqueadas. */
+export function createClassicDeck(): Card[] {
+  return defaultDeck
+    .filter(card => !CLASSIC_LOCKED_CARD_NAMES.includes(card.name))
+    .map(card => ({ ...card }));
+}
+
 // ── Mezcla y filtrado ────────────────────────────────────────────────────────
 
 /** Fisher–Yates. No muta el array recibido. Antes en server/game.ts. */

@@ -106,13 +106,39 @@ Vive en **dos** lugares que deben coincidir exactamente:
 `server/socketHandlers.ts` ↔ `shared/src/hooks/useGame.ts`.
 Renombrar un evento obliga a tocar los dos.
 
-**El cliente emite (13):** `createRoom`, `joinRoom`, `startGame`, `nextTurn`,
+**El cliente emite (18):** `createRoom`, `joinRoom`, `startGame`, `nextTurn`,
 `restartGame`, `returnToLobby`, `makeAccusation`, `cardChosen`, `lobbyChat`,
-`updateDeck`, `addBot`, `removeBot`, `kickPlayer`
+`updateDeck`, `updateMode`, `addBot`, `removeBot`, `kickPlayer`, `rollDice`, `movePawn`, `stepPawn`, `usePassage`
 
 **El cliente escucha (11):** `connect`, `disconnect`, `connect_error`, `roomUpdated`,
 `gameStarted`, `lobbyChatMessage`, `accusationStarted`, `accusationResult`,
 `chooseCardToShow`, `gameOver`, `kicked`
+
+**Toda mesa que sale del server pasa por `buildSafeRoomInfo`** (`roomUpdated` y
+callbacks). Nunca mandes `room` crudo: tiene el sobre y las cartas de todos.
+
+### Modos de juego
+Cada mesa tiene `mode`: `'tablero'` (default) o `'cartas'`, lo elige el anfitrión en el
+lobby (`updateMode`). En `tablero`: mazo Cluedo fijo (`cluedoDeck`, manual F6420), 2 dados
+(suma), casillas ocupadas bloquean el paso, y la deducción solo se hace desde una sala
+con esa sala como lugar. En `cartas`: sin peones ni dados, mazo que arma el anfitrión.
+Pendiente del manual de cartas: preguntar 2 ítems, eliminación tras acusar mal.
+
+### Movimiento en el tablero (`server/board.ts`)
+La grilla de 24×25 sale del plano de referencia (aproximado a ojo). Un paso = entrar a
+un pasillo; entrar o salir de una sala no cuenta, y dentro de la sala no se cuentan
+pasos. Turno: `rollDice` (2 d6) → `movePawn` a un destino de `movement.reachable`, o
+`usePassage` antes de tirar si estás en Estudio/Cocina/Lounge/Conservatorio. Los bots
+juegan solos. Los destinos los calcula **solo el server**.
+Al pasillo se llega con el número **exacto** del dado (sin repetir casillas); a una sala
+se puede entrar aunque sobren pasos, y entrar termina el movimiento.
+También se puede caminar de a una casilla con flechas/WASD (`stepPawn`). **Dentro de una
+sala no se camina**: solo se sale por una puerta o se usa el pasadizo. Si el turno
+termina a mitad de camino, el peón vuelve al origen.
+
+**Sala de acusación** (centro, código `J`, no es una carta): desde una sala común solo
+se *pregunta* (nunca gana). La acusación final se hace ahí: acierta y gana; si falla,
+queda en `room.eliminated` (no juega turnos, sigue desmintiendo).
 
 ### Flujo de una acusación
 1. Cliente → `makeAccusation { roomId, suspect, weapon, place }`

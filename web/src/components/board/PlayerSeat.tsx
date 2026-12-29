@@ -47,7 +47,7 @@ export const PlayerSeat: React.FC<PlayerSeatProps> = ({ player, isCurrentTurn, i
         style={
           isMe
             ? { background: 'var(--color-gold)', color: '#1a1a1a' }
-            : { background: 'rgba(0,0,0,0.5)', color: 'var(--color-gold-light)', border: '1px solid rgba(201,168,76,0.25)' }
+            : { background: 'rgba(0,0,0,0.5)', color: 'var(--color-gold-light)', border: '1px solid rgba(255,214,10,0.25)' }
         }
       >
         {player.name}
